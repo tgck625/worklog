@@ -4404,7 +4404,7 @@ function renderPayment(content, right) {
       const hasNoData = wevs.length === 0 && allPrepWork.length === 0;
       detailHtml = `
         <div class="card" style="overflow:hidden">
-          <div style="padding:14px 16px;border-bottom:1px solid var(--surface-3);display:flex;align-items:center;justify-content:space-between;gap:10px">
+          <div style="position:sticky;top:0;z-index:10;padding:14px 16px;border-bottom:1px solid var(--surface-3);background:var(--surface);display:flex;align-items:center;justify-content:space-between;gap:10px">
             <div style="display:flex;align-items:center;gap:10px">
               <div class="av" style="background:var(--accent);color:#fff">${sel.name[0]}</div>
               <div><div style="font-size:15px;font-weight:500">${sel.name}</div>
