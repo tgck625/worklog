@@ -1506,6 +1506,27 @@ function calcHourlyRate(dailyWage, baseStudyH, baseOpH) {
   return dailyWage / denom;
 }
 
+// イベント日付に応じた日給を返す（期間別日給対応）
+function getWagesForDate(cat, dateStr) {
+  var base = {
+    rankWages: cat.rankWages || {},
+    leaderDailyWage: cat.leaderDailyWage || 0,
+    logiWage: cat.logiWage || 0
+  };
+  if (!cat.wageHistory || !cat.wageHistory.length || !dateStr) return base;
+  var ym = dateStr.slice(0, 7);
+  var matched = null;
+  for (var i = 0; i < cat.wageHistory.length; i++) {
+    if (cat.wageHistory[i].from <= ym) matched = cat.wageHistory[i];
+  }
+  if (!matched) return base;
+  return {
+    rankWages: matched.rankWages || base.rankWages,
+    leaderDailyWage: matched.leaderDailyWage != null ? matched.leaderDailyWage : base.leaderDailyWage,
+    logiWage: matched.logiWage != null ? matched.logiWage : base.logiWage
+  };
+}
+
 function calcPay(ev, staffId) {
   const a = ev.staffAssignments.find(x=>x.staffId===staffId);
   if (!a) return {hourly:0, studyPay:0, opPay:0, total:0, dailyWage:0};
@@ -1531,10 +1552,13 @@ function calcPay(ev, staffId) {
   // ── 日給・基本稼働時間を決定 ──
   let dailyWage, baseStudy, baseOp, isLeaderRole = false;
 
+  // イベント日付に応じた日給を取得
+  const _w = getWagesForDate(cat, ev.date);
+
   if (a.isLeader) {
     // リーダー：leaderDailyWage をそのまま支給（フラット日給制）
     isLeaderRole = true;
-    dailyWage = cat.leaderDailyWage || 0;
+    dailyWage = _w.leaderDailyWage || 0;
     const ldrOpStart = cat.ldrOpStart || cat.opStart;
     const ldrOpEnd   = cat.ldrOpEnd   || cat.opEnd;
     const ldrOpBreak = cat.ldrOpBreak != null ? cat.ldrOpBreak : (cat.opBreak || 0);
@@ -1554,7 +1578,7 @@ function calcPay(ev, staffId) {
     return { hourly: hourlyRate, studyPay: 0, opPay: dailyWage, total: dailyWage, dailyWage, missingWage: dailyWage === 0, isLeader: true };
   } else {
     // 一般：ランク別日給・一般基本稼働時間を使用
-    dailyWage = (cat.rankWages && (cat.rankWages[rank.id] || cat.rankWages[String(rank.id)])) || 0;
+    dailyWage = (_w.rankWages && (_w.rankWages[rank.id] || _w.rankWages[String(rank.id)])) || 0;
     baseStudy = cat.studyHours || 1;
     baseOp    = timeToHours(cat.opStart, cat.opEnd, cat.opBreak||0) || 7;
   }
@@ -1568,7 +1592,7 @@ function calcPay(ev, staffId) {
   const actualStudyR = roundHalfHour(actualStudyRaw);
   const actualOpR    = roundHalfHour(customOp);
 
-  const logiBonus = a.isLogi ? (cat.logiWage || 0) : 0;
+  const logiBonus = a.isLogi ? (_w.logiWage || 0) : 0;
 
   // 基本と実際が同じ → 日給をそのまま返す（端数ゼロ）
   if (actualStudyR === baseStudyR && actualOpR === baseOpR) {
@@ -3535,6 +3559,7 @@ function renderCategories(content, right) {
         <h3><span class="badge ${c.color}" style="margin-right:8px">${c.name}</span></h3>
         <div style="display:flex;gap:8px">
           <button class="btn btn-sm btn-primary" onclick="openCatEditModal(${c.id})">編集</button>
+          <button class="btn btn-sm" onclick="openWageHistoryModal(${c.id})" style="border-color:var(--yellow);color:var(--yellow)">＋ 期間別日給</button>
           <button class="btn btn-sm" onclick="openCatModal(${c.id})">名前・色</button>
           <button class="btn btn-sm btn-danger" onclick="deleteCat(${c.id})">削除</button>
         </div>
@@ -3562,6 +3587,32 @@ function renderCategories(content, right) {
           <thead><tr><th>ランク</th><th>日給</th><th>自動算出時給</th></tr></thead>
           <tbody>${rankRowsReadOnly}${logiReadRow}</tbody>
         </table>
+        ${(function() {
+          const hist = (c.wageHistory || []).slice().sort((a,b) => a.from.localeCompare(b.from));
+          if (!hist.length) return '<div style="margin-top:12px"><button class="btn btn-sm" onclick="openWageHistoryModal('+c.id+')">＋ 期間別日給を追加（例：10月から値上げ）</button></div>';
+          const rows = hist.map((h, idx) => {
+            const rw = h.rankWages || {};
+            const rwCols = ranks.map(r => {
+              const dw = (rw[r.id] || rw[String(r.id)]) || 0;
+              return '<td style="text-align:right">¥' + dw.toLocaleString() + '</td>';
+            }).join('');
+            return '<tr><td style="white-space:nowrap;font-weight:500">' + h.from + '〜</td>'
+              + rwCols
+              + '<td style="text-align:right;color:var(--purple)">¥' + (h.leaderDailyWage||0).toLocaleString() + '</td>'
+              + '<td style="text-align:right;color:var(--green-dark)">+¥' + (h.logiWage||0).toLocaleString() + '</td>'
+              + '<td><button class="btn btn-sm" style="font-size:10px;padding:2px 6px" onclick="editWageHistory('+c.id+','+idx+')">編集</button>'
+              + ' <button class="btn btn-sm btn-danger" style="font-size:10px;padding:2px 6px" onclick="deleteWageHistory('+c.id+','+idx+')">削除</button></td>'
+              + '</tr>';
+          }).join('');
+          const rankHeaders = ranks.map(r => '<th style="text-align:right">' + r.label + '</th>').join('');
+          return '<div style="margin-top:16px;border-top:1px solid var(--surface-3);padding-top:12px">'
+            + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">'
+            + '<div style="font-size:11px;font-weight:500;color:var(--ink-soft);text-transform:uppercase;letter-spacing:0.06em">期間別日給</div>'
+            + '<button class="btn btn-sm" onclick="openWageHistoryModal('+c.id+')">＋ 期間追加</button></div>'
+            + '<div style="font-size:11px;color:var(--ink-soft);margin-bottom:8px">上の表は基本日給（期間指定なし）です。以下の期間はそれを上書きします。</div>'
+            + '<table style="font-size:12px"><thead><tr><th>適用開始</th>' + rankHeaders + '<th style="text-align:right">リーダー</th><th style="text-align:right">ロジ加算</th><th>操作</th></tr></thead>'
+            + '<tbody>' + rows + '</tbody></table></div>';
+        })()}
       </div>
     </div>`;
   }).join('');
@@ -3667,6 +3718,102 @@ function saveBaseHours(field, val) {
   const base = load('staff_mgmt_base_hours', {studyHours:1, opHours:7});
   base[field] = val;
   save('staff_mgmt_base_hours', base);
+  renderPage();
+}
+
+// =====================================================
+// WAGE HISTORY (期間別日給)
+// =====================================================
+function openWageHistoryModal(catId, editIdx) {
+  const cats  = load(SK.cats,[]);
+  const ranks = load(SK.ranks,[]);
+  const c = cats.find(x=>x.id===catId);
+  if (!c) return;
+  const isEdit = editIdx != null;
+  const entry = isEdit ? (c.wageHistory||[])[editIdx] : null;
+
+  // デフォルト: 来月 or 既存エントリの値
+  const now = new Date();
+  const defMonth = entry ? entry.from : (now.getFullYear() + '-' + String(now.getMonth()+2).padStart(2,'0'));
+
+  const rankInputs = ranks.map(r => {
+    const curWage = entry
+      ? ((entry.rankWages && (entry.rankWages[r.id] || entry.rankWages[String(r.id)])) || 0)
+      : ((c.rankWages && (c.rankWages[r.id] || c.rankWages[String(r.id)])) || 0);
+    return '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">'
+      + '<span class="badge badge-blue" style="font-size:11px;min-width:70px">' + r.label + '</span>'
+      + '<input type="number" class="form-control" style="width:110px" id="wh_rank_' + r.id + '" value="' + curWage + '" min="0">'
+      + '<span style="font-size:12px;color:var(--ink-soft)">円/日</span></div>';
+  }).join('');
+
+  const ldrWage = entry ? (entry.leaderDailyWage||0) : (c.leaderDailyWage||0);
+  const logiWage = entry ? (entry.logiWage||0) : (c.logiWage||0);
+
+  openModal('<div class="modal" style="max-width:480px">'
+    + '<div class="modal-header"><h3>' + (isEdit ? '期間別日給を編集' : '期間別日給を追加') + '</h3><button class="modal-close" onclick="closeModal()">×</button></div>'
+    + '<div class="modal-body">'
+    + '<div class="form-group"><label class="form-label">適用開始月</label>'
+    + '<input type="month" class="form-control" id="wh_from" value="' + defMonth + '"></div>'
+    + '<div style="font-size:11px;color:var(--ink-soft);margin-bottom:12px">この月以降のイベントに適用されます。それ以前は基本日給が使われます。</div>'
+    + '<div style="font-size:11px;font-weight:500;color:var(--ink-soft);margin-bottom:8px">ランク別日給</div>'
+    + rankInputs
+    + '<div style="background:var(--purple-light);border-radius:var(--radius-sm);padding:10px 12px;border:1px solid #d4d3f8;margin-top:10px">'
+    + '<div style="font-size:11px;font-weight:500;color:var(--purple);margin-bottom:8px">★ リーダー日給</div>'
+    + '<div style="display:flex;align-items:center;gap:8px">'
+    + '<input type="number" class="form-control" style="width:120px" id="wh_ldr" value="' + ldrWage + '" min="0">'
+    + '<span style="font-size:12px;color:var(--ink-soft)">円/日</span></div></div>'
+    + '<div style="background:#f0faf4;border-radius:var(--radius-sm);padding:10px 12px;border:1px solid #a3d9b1;margin-top:10px">'
+    + '<div style="font-size:11px;font-weight:500;color:var(--green-dark);margin-bottom:8px">ロジ担当 追加加算</div>'
+    + '<div style="display:flex;align-items:center;gap:8px">'
+    + '<input type="number" class="form-control" style="width:120px" id="wh_logi" value="' + logiWage + '" min="0">'
+    + '<span style="font-size:12px;color:var(--ink-soft)">円/日</span></div></div>'
+    + '</div>'
+    + '<div class="modal-footer"><button class="btn" onclick="closeModal()">キャンセル</button>'
+    + '<button class="btn btn-primary" onclick="saveWageHistory(' + catId + ',' + (isEdit ? editIdx : -1) + ')">保存</button></div>'
+    + '</div>');
+}
+function editWageHistory(catId, idx) { openWageHistoryModal(catId, idx); }
+
+function saveWageHistory(catId, editIdx) {
+  const cats  = load(SK.cats,[]);
+  const ranks = load(SK.ranks,[]);
+  const c = cats.find(x=>x.id===catId);
+  if (!c) return;
+  const from = document.getElementById('wh_from').value;
+  if (!from) { alert('適用開始月を入力してください'); return; }
+  const rw = {};
+  ranks.forEach(r => {
+    const v = parseInt(document.getElementById('wh_rank_' + r.id)?.value) || 0;
+    rw[r.id] = v; rw[String(r.id)] = v;
+  });
+  const entry = {
+    from: from,
+    rankWages: rw,
+    leaderDailyWage: parseInt(document.getElementById('wh_ldr').value) || 0,
+    logiWage: parseInt(document.getElementById('wh_logi').value) || 0
+  };
+  if (!c.wageHistory) c.wageHistory = [];
+  if (editIdx >= 0) {
+    c.wageHistory[editIdx] = entry;
+  } else {
+    // 同じfromが既にあれば上書き
+    const existing = c.wageHistory.findIndex(h => h.from === from);
+    if (existing >= 0) c.wageHistory[existing] = entry;
+    else c.wageHistory.push(entry);
+  }
+  c.wageHistory.sort((a,b) => a.from.localeCompare(b.from));
+  save(SK.cats, cats);
+  closeModal();
+  renderPage();
+}
+
+function deleteWageHistory(catId, idx) {
+  if (!confirm('この期間別日給を削除しますか？')) return;
+  const cats = load(SK.cats,[]);
+  const c = cats.find(x=>x.id===catId);
+  if (!c || !c.wageHistory) return;
+  c.wageHistory.splice(idx, 1);
+  save(SK.cats, cats);
   renderPage();
 }
 
@@ -5597,16 +5744,17 @@ function openStaffTimeModal(staffId, eventId) {
   const curEnd = a.customOpEnd || stdEnd;
   const curBreak = a.customBreak != null ? a.customBreak : stdBreak;
 
-  // 時給を表示用に計算
+  // 時給を表示用に計算（期間別日給対応）
+  const _wg = cat ? getWagesForDate(cat, e.date) : {rankWages:{},leaderDailyWage:0,logiWage:0};
   let hourlyLabel = '';
   if (cat && rank) {
     if (a.isLeader) {
-      const dw = cat.leaderDailyWage || 0;
+      const dw = _wg.leaderDailyWage || 0;
       const ldrOp = timeToHours(cat.ldrOpStart||cat.opStart, cat.ldrOpEnd||cat.opEnd, cat.ldrOpBreak!=null?cat.ldrOpBreak:(cat.opBreak||0)) || 7;
       const ldrStudy = cat.ldrStudyHours != null ? cat.ldrStudyHours : (cat.studyHours||1);
       hourlyLabel = `時給 ¥${Math.floor(calcHourlyRate(dw, roundHalfHour(ldrStudy), roundHalfHour(ldrOp))).toLocaleString()} （日給 ¥${dw.toLocaleString()}）`;
     } else {
-      const dw = (cat.rankWages && (cat.rankWages[rank.id] || cat.rankWages[String(rank.id)])) || 0;
+      const dw = (_wg.rankWages && (_wg.rankWages[rank.id] || _wg.rankWages[String(rank.id)])) || 0;
       const baseStudy = cat.studyHours || 1;
       const baseOp = timeToHours(cat.opStart, cat.opEnd, cat.opBreak||0) || 7;
       hourlyLabel = `時給 ¥${Math.floor(calcHourlyRate(dw, roundHalfHour(baseStudy), roundHalfHour(baseOp))).toLocaleString()} （日給 ¥${dw.toLocaleString()}）`;
@@ -5615,12 +5763,12 @@ function openStaffTimeModal(staffId, eventId) {
 
   let _stHourly = 0;
   if (a.isLeader) {
-    const dw = cat?.leaderDailyWage||0;
+    const dw = _wg.leaderDailyWage||0;
     const lOp = timeToHours(cat?.ldrOpStart||cat?.opStart,cat?.ldrOpEnd||cat?.opEnd,cat?.ldrOpBreak!=null?cat.ldrOpBreak:(cat?.opBreak||0))||7;
     const lSt = cat?.ldrStudyHours!=null?cat.ldrStudyHours:(cat?.studyHours||1);
     _stHourly = Math.floor(calcHourlyRate(dw, roundHalfHour(lSt), roundHalfHour(lOp)));
   } else {
-    const dw = (cat?.rankWages&&(cat.rankWages[rank?.id]||cat.rankWages[String(rank?.id)]))||0;
+    const dw = (_wg.rankWages&&(_wg.rankWages[rank?.id]||_wg.rankWages[String(rank?.id)]))||0;
     const bSt = cat?.studyHours||1;
     const bOp = timeToHours(cat?.opStart,cat?.opEnd,cat?.opBreak||0)||7;
     _stHourly = Math.floor(calcHourlyRate(dw, roundHalfHour(bSt), roundHalfHour(bOp)));
