@@ -3998,8 +3998,10 @@ function renderBilling(content, right) {
       + '</div>'
       + '<div style="display:flex;align-items:center;gap:4px">'
       + '<span style="font-size:11px;color:var(--ink-soft)">¥</span>'
-      + '<input type="number" class="form-control" style="width:100px;font-size:13px;font-weight:500;text-align:right;padding:4px 8px" value="' + amt + '" min="0"'
-      + ' onchange="saveBillingAmount(' + e.id + ',parseInt(this.value)||0)">'
+      + '<input type="text" inputmode="numeric" class="form-control" style="width:120px;font-size:13px;font-weight:500;text-align:right;padding:4px 8px" value="' + (amt ? amt.toLocaleString() : '') + '"'
+      + ' onfocus="this.value=this.value.replace(/,/g,\'\')"'
+      + ' onblur="var v=parseInt(this.value.replace(/,/g,\'\'))||0;this.value=v?v.toLocaleString():\'\';saveBillingAmount(' + e.id + ',v)"'
+      + ' oninput="saveBillingAmount(' + e.id + ',parseInt(this.value.replace(/,/g,\'\'))||0)">'
       + '</div>'
       + '<div onclick="cycleBillingStatus(' + e.id + ')" style="cursor:pointer;padding:3px 12px;border-radius:20px;font-size:11px;font-weight:500;user-select:none;white-space:nowrap;'
       + (billed ? 'background:var(--green-light);color:var(--green-dark)' : 'background:var(--surface-3);color:var(--ink-soft)')
