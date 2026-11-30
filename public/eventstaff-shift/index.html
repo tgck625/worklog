@@ -5187,43 +5187,41 @@ function renderPL(content, right) {
 
         let detail = '';
         if (isEvOpen) {
-          // 売上明細
-          const revLines = [];
-          if (sponsor) revLines.push(`<div style="display:flex;justify-content:space-between;padding:2px 0"><span>スポンサー請求</span><span>¥${sponsor.toLocaleString()}</span></div>`);
+          const profitRate = revenue > 0 ? Math.round(evProfit / revenue * 100) : 0;
+          const trs = `font-size:12px;line-height:1;`;
+          const tdL = `padding:3px 0;white-space:nowrap;`;
+          const tdR = `padding:3px 0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;`;
+          const tdOp = `padding:3px 0;text-align:right;white-space:nowrap;width:40px;`;
+
+          // 売上行
+          let revRows = '';
+          if (sponsor) revRows += `<tr style="${trs}"><td style="${tdL}">スポンサー請求</td><td style="${tdR}">¥${sponsor.toLocaleString()}</td><td style="${tdOp}"></td></tr>`;
           otherRevs.forEach(r => {
             const sub = (r.unitPrice||0)*(r.quantity||0);
-            revLines.push(`<div style="display:flex;justify-content:space-between;align-items:center;padding:2px 0">
-              <span>${esc(r.name||'-')}（${(r.unitPrice||0).toLocaleString()} × ${r.quantity||0}）</span>
-              <span style="display:flex;align-items:center;gap:6px">¥${sub.toLocaleString()}
-                <span style="font-size:10px;cursor:pointer" onclick="event.stopPropagation();openRevenueModal(${ev.id},${r.id})">✏️</span>
-                <span style="font-size:10px;cursor:pointer;color:var(--red)" onclick="event.stopPropagation();if(confirm('削除？'))deleteEventRevenue(${r.id})">🗑</span>
-              </span>
-            </div>`);
+            revRows += `<tr style="${trs}"><td style="${tdL}">${esc(r.name||'-')} <span style="color:var(--ink-faint)">${(r.unitPrice||0).toLocaleString()}×${r.quantity||0}</span></td><td style="${tdR}">¥${sub.toLocaleString()}</td><td style="${tdOp}"><span style="font-size:10px;cursor:pointer" onclick="event.stopPropagation();openRevenueModal(${ev.id},${r.id})">✏️</span><span style="font-size:10px;cursor:pointer" onclick="event.stopPropagation();if(confirm('削除？'))deleteEventRevenue(${r.id})">🗑</span></td></tr>`;
           });
 
-          // 費用明細
-          const expLines = [];
-          expLines.push(`<div style="display:flex;justify-content:space-between;padding:2px 0"><span>スタッフ日給・ロジ・追加費用（自動）</span><span>¥${staffCost.toLocaleString()}</span></div>`);
+          // 費用行
+          let expRows = `<tr style="${trs}"><td style="${tdL}">スタッフ（日給・ロジ・追加）</td><td style="${tdR}">¥${staffCost.toLocaleString()}</td><td style="${tdOp}"></td></tr>`;
           exps.forEach(x => {
-            expLines.push(`<div style="display:flex;justify-content:space-between;align-items:center;padding:2px 0">
-              <span>${EXP_LABELS[x.type]||''}: ${esc(x.payee||'-')}${x.memo?' ('+esc(x.memo)+')':''}</span>
-              <span style="display:flex;align-items:center;gap:6px">¥${(x.amount||0).toLocaleString()}
-                <span style="font-size:10px;cursor:pointer" onclick="event.stopPropagation();openExpenseModal(${ev.id},${x.id})">✏️</span>
-                <span style="font-size:10px;cursor:pointer;color:var(--red)" onclick="event.stopPropagation();if(confirm('削除？')){deleteEventExpense(${x.id});renderPage()}">🗑</span>
-              </span>
-            </div>`);
+            expRows += `<tr style="${trs}"><td style="${tdL}">${EXP_LABELS[x.type]||''}: ${esc(x.payee||'-')}${x.memo?' <span style="color:var(--ink-faint)">('+esc(x.memo)+')</span>':''}</td><td style="${tdR}">¥${(x.amount||0).toLocaleString()}</td><td style="${tdOp}"><span style="font-size:10px;cursor:pointer" onclick="event.stopPropagation();openExpenseModal(${ev.id},${x.id})">✏️</span><span style="font-size:10px;cursor:pointer" onclick="event.stopPropagation();if(confirm('削除？')){deleteEventExpense(${x.id});renderPage()}">🗑</span></td></tr>`;
           });
 
           detail = `<div style="padding:8px 16px 12px 32px;background:var(--surface);border-bottom:1px solid var(--surface-3);font-size:12px" onclick="event.stopPropagation()">
             <div style="display:flex;gap:8px;margin-bottom:8px">
-              <button class="btn btn-sm" style="font-size:10px" onclick="openRevenueModal(${ev.id})">＋売上明細</button>
+              <button class="btn btn-sm" style="font-size:10px" onclick="openRevenueModal(${ev.id})">＋売上</button>
               <button class="btn btn-sm" style="font-size:10px" onclick="openExpenseModal(${ev.id})">＋経費</button>
             </div>
-            <div style="margin-bottom:6px"><strong style="color:#c0392b">売上内訳</strong></div>
-            ${revLines.join('')}
-            <div style="border-top:1px solid var(--surface-3);margin:6px 0;padding-top:6px"><strong style="color:#2980b9">費用内訳</strong></div>
-            ${expLines.join('')}
-            <div style="margin-top:6px;font-size:10px;color:var(--ink-faint)">※ 交通費・事前準備費は月単位で計算のため、月合計に含まれます</div>
+            <table style="width:100%;border-collapse:collapse">
+              <tr><td colspan="3" style="padding:4px 0 2px;font-weight:700;color:#c0392b;font-size:11px;border-bottom:1px solid #e8d0ce">売上</td></tr>
+              ${revRows}
+              <tr style="font-weight:600;font-size:12px;border-top:1px solid #e8d0ce"><td style="${tdL}color:#c0392b">売上合計</td><td style="${tdR}color:#c0392b">¥${revenue.toLocaleString()}</td><td style="${tdOp}"></td></tr>
+              <tr><td colspan="3" style="padding:8px 0 2px;font-weight:700;color:#2980b9;font-size:11px;border-bottom:1px solid #ccdce8">経費</td></tr>
+              ${expRows}
+              <tr style="font-weight:600;font-size:12px;border-top:1px solid #ccdce8"><td style="${tdL}color:#2980b9">経費合計</td><td style="${tdR}color:#2980b9">¥${(staffCost+expCost).toLocaleString()}</td><td style="${tdOp}"></td></tr>
+              <tr style="font-weight:700;font-size:13px;border-top:2px solid var(--ink)"><td style="${tdL}padding-top:6px">利益</td><td style="${tdR}padding-top:6px;color:${evProfit>=0?'var(--green-dark)':'var(--red)'}">¥${evProfit.toLocaleString()}</td><td style="${tdOp}padding-top:6px;font-size:11px;color:${profitRate>=0?'var(--green-dark)':'var(--red)'}">${profitRate}%</td></tr>
+            </table>
+            <div style="margin-top:6px;font-size:10px;color:var(--ink-faint)">※ 交通費・事前準備費は月合計に含む</div>
           </div>`;
         }
 
@@ -5245,6 +5243,7 @@ function renderPL(content, right) {
             <div style="text-align:right;min-width:80px">
               <div style="font-size:10px;color:var(--ink-faint)">利益</div>
               <div style="font-size:13px;font-weight:700;color:${evProfit>=0?'var(--green-dark)':'var(--red)'}">¥${evProfit.toLocaleString()}</div>
+              <div style="font-size:10px;color:${evProfit>=0?'var(--green-dark)':'var(--red)'}">${revenue>0?Math.round(evProfit/revenue*100):0}%</div>
             </div>
           </div>
         </div>${detail}`;
@@ -5270,6 +5269,7 @@ function renderPL(content, right) {
           <div style="text-align:right;min-width:100px">
             <div style="font-size:10px;color:var(--ink-faint)">損益</div>
             <div style="font-size:16px;font-weight:700;color:${profit>=0?'var(--green-dark)':'var(--red)'}">¥${profit.toLocaleString()}</div>
+            <div style="font-size:11px;color:${profit>=0?'var(--green-dark)':'var(--red)'}">${md.revenue>0?Math.round(profit/md.revenue*100):0}%</div>
           </div>
         </div>
         ${isOpen ? `<div style="margin-top:6px;display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--ink-soft);padding-left:28px">
@@ -5292,7 +5292,7 @@ function renderPL(content, right) {
       <div style="margin-right:auto;font-weight:600;color:var(--ink)">全期間サマリー</div>
       <div><span style="color:var(--ink-soft)">売上</span> <strong style="color:#c0392b;font-size:16px">¥${grandRev.toLocaleString()}</strong></div>
       <div><span style="color:var(--ink-soft)">費用</span> <strong style="color:#2980b9;font-size:16px">¥${grandExp.toLocaleString()}</strong></div>
-      <div style="border-left:1px solid var(--surface-3);padding-left:16px"><span style="color:var(--ink-soft)">損益</span> <strong style="font-size:18px;color:${grandProfit>=0?'var(--green-dark)':'var(--red)'}">¥${grandProfit.toLocaleString()}</strong></div>
+      <div style="border-left:1px solid var(--surface-3);padding-left:16px"><span style="color:var(--ink-soft)">損益</span> <strong style="font-size:18px;color:${grandProfit>=0?'var(--green-dark)':'var(--red)'}">¥${grandProfit.toLocaleString()}</strong> <span style="font-size:12px;color:${grandProfit>=0?'var(--green-dark)':'var(--red)'}">${grandRev>0?Math.round(grandProfit/grandRev*100):0}%</span></div>
     </div>
   </div>`;
 
