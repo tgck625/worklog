@@ -4014,14 +4014,22 @@ function renderBilling(content, right) {
     + '</div>';
   // 保存済み請求書一覧
   const savedInvs = load(SK.savedInvoices, []).slice().sort((a,b) => (b.date||'').localeCompare(a.date||''));
-  const invListHtml = savedInvs.length ? '<div class="card" style="margin-top:16px"><div class="card-header"><h3>作成済み請求書</h3></div>'
+  const invStatusStyles = {
+    draft:     'background:var(--surface-3);color:var(--ink-soft)',
+    issued:    'background:var(--accent-light);color:var(--accent)',
+    paid:      'background:var(--green-light);color:var(--green-dark)'
+  };
+  const invStatusLabels = { draft:'下書き', issued:'発行済み', paid:'振込確認済' };
+  const invListHtml = savedInvs.length ? '<div class="card" style="margin-top:16px"><div class="card-header"><h3>請求書一覧</h3></div>'
     + savedInvs.map(inv => {
       const subtotal = (inv.items||[]).reduce((s,it) => s+(it.quantity||1)*(it.unitPrice||0), 0);
       const tax = Math.floor(subtotal * (inv.taxRate||10) / 100);
+      const st = inv.status || 'draft';
       return '<div style="display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--surface-3)">'
+        + '<div onclick="cycleInvoiceStatus('+inv.id+')" style="cursor:pointer;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:500;user-select:none;white-space:nowrap;' + invStatusStyles[st] + '">' + invStatusLabels[st] + '</div>'
         + '<div style="flex:1;min-width:0">'
         + '<div style="font-size:13px;font-weight:500">' + (inv.number||'-') + '　' + (inv.recipient||'') + '</div>'
-        + '<div style="font-size:11px;color:var(--ink-soft)">' + (inv.date||'') + '　¥' + (subtotal+tax).toLocaleString() + '</div>'
+        + '<div style="font-size:11px;color:var(--ink-soft)">' + (inv.date||'') + '　<strong>¥' + (subtotal+tax).toLocaleString() + '</strong></div>'
         + '</div>'
         + '<button class="btn btn-sm" style="font-size:10px" onclick="openInvoiceCreateModal('+inv.id+')">編集</button>'
         + '<button class="btn btn-sm" style="font-size:10px" onclick="var d=load(SK.savedInvoices,[]).find(x=>x.id==='+inv.id+');if(d){var c=LZString.compressToEncodedURIComponent(JSON.stringify(d));window.open(location.origin+\'/eventstaff-shift/invoice_view.html?z=\'+c,\'_blank\')}">PDF ↗</button>'
@@ -4035,6 +4043,17 @@ function renderBilling(content, right) {
     + '</div>'
     + invListHtml;
 }
+function cycleInvoiceStatus(invId) {
+  const invs = load(SK.savedInvoices, []);
+  const inv = invs.find(x => x.id === invId);
+  if (!inv) return;
+  const order = ['draft', 'issued', 'paid'];
+  const cur = order.indexOf(inv.status || 'draft');
+  inv.status = order[(cur + 1) % order.length];
+  save(SK.savedInvoices, invs);
+  renderPage();
+}
+
 function saveBillingAmount(evId, amount) {
   const amounts = load(SK.billingAmounts, {});
   amounts[evId] = amount;
