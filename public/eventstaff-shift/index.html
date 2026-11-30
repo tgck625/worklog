@@ -420,6 +420,7 @@ const SK = {
   payStatus: 'staff_mgmt_pay_status',
   billing:   'staff_mgmt_billing',
   billingPin:'staff_mgmt_billing_pin',
+  billingAmounts:'staff_mgmt_billing_amounts',
   makerPayments:'staff_mgmt_maker_payments',
   makers:        'staff_mgmt_makers',
   extraCosts:    'staff_mgmt_extra_costs',
@@ -510,6 +511,7 @@ const SYNC_KEYS = [
   'staff_mgmt_paid_amounts',
   'staff_mgmt_invoices',
   'staff_mgmt_billing',
+  'staff_mgmt_billing_amounts',
   'staff_mgmt_custom_transport',
   'staff_mgmt_prep_work',
   'staff_mgmt_dist_cache',
@@ -3975,26 +3977,46 @@ function renderBilling(content, right) {
   const venues = load(SK.venues,[]);
   const cats   = load(SK.cats,[]);
   const billingStatuses = load(SK.billing, {});
-  const billingPin = localStorage.getItem(SK.billingPin) || '';
+  const billingAmounts = load(SK.billingAmounts, {});
   const allEvents = events.slice().sort((a,b) => a.date.localeCompare(b.date));
+  let totalBilled = 0, totalUnbilled = 0;
   const billingRows = allEvents.map(e => {
     const v = venues.find(x => x.id === e.venueId);
     const c = cats.find(x => x.id === e.categoryId);
     const ws = e.staffAssignments.filter(a => a.status === 'worked');
     const billed = billingStatuses[e.id] === 'billed';
+    const amt = billingAmounts[e.id] || 0;
+    if (billed) totalBilled += amt; else totalUnbilled += amt;
     return '<div style="display:flex;align-items:center;gap:10px;padding:9px 16px;border-bottom:1px solid var(--surface-3)">'
       + '<div style="flex:1;min-width:0">'
       + '<div style="font-size:13px;font-weight:500">' + e.date + '　' + (v?.name||'-') + '</div>'
       + '<div style="font-size:11px;color:var(--ink-soft)">' + (c?.name||'') + '　稼働 ' + ws.length + '名</div>'
       + '</div>'
-      + '<div onclick="cycleBillingStatus(' + e.id + ')" style="cursor:pointer;padding:3px 12px;border-radius:20px;font-size:11px;font-weight:500;user-select:none;'
+      + '<div style="display:flex;align-items:center;gap:4px">'
+      + '<span style="font-size:11px;color:var(--ink-soft)">¥</span>'
+      + '<input type="number" class="form-control" style="width:100px;font-size:13px;font-weight:500;text-align:right;padding:4px 8px" value="' + amt + '" min="0"'
+      + ' onchange="saveBillingAmount(' + e.id + ',parseInt(this.value)||0)">'
+      + '</div>'
+      + '<div onclick="cycleBillingStatus(' + e.id + ')" style="cursor:pointer;padding:3px 12px;border-radius:20px;font-size:11px;font-weight:500;user-select:none;white-space:nowrap;'
       + (billed ? 'background:var(--green-light);color:var(--green-dark)' : 'background:var(--surface-3);color:var(--ink-soft)')
       + '">' + (billed ? '請求済み' : '未請求') + '</div>'
       + '</div>';
   }).join('');
+  const summaryBar = '<div style="padding:12px 16px;background:var(--surface-2);display:flex;align-items:center;justify-content:flex-end;gap:20px;flex-wrap:wrap;font-size:12px">'
+    + '<div style="margin-right:auto;color:var(--ink-soft)">' + allEvents.length + '件</div>'
+    + '<div><span style="color:var(--ink-soft)">未請求</span> <strong style="color:var(--red)">¥' + totalUnbilled.toLocaleString() + '</strong></div>'
+    + '<div><span style="color:var(--ink-soft)">請求済み</span> <strong style="color:var(--green-dark)">¥' + totalBilled.toLocaleString() + '</strong></div>'
+    + '<div style="border-left:1px solid var(--surface-3);padding-left:16px"><span style="color:var(--ink-soft)">合計</span> <strong style="color:var(--accent)">¥' + (totalBilled + totalUnbilled).toLocaleString() + '</strong></div>'
+    + '</div>';
   content.innerHTML = '<div class="card" style="overflow:hidden">'
     + (billingRows || '<div class="empty-state" style="padding:32px">イベントがありません</div>')
+    + summaryBar
     + '</div>';
+}
+function saveBillingAmount(evId, amount) {
+  const amounts = load(SK.billingAmounts, {});
+  amounts[evId] = amount;
+  save(SK.billingAmounts, amounts);
 }
 
 function renderPayment(content, right) {
