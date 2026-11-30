@@ -4068,7 +4068,7 @@ function openInvoiceCreateModal(editId) {
 
   _invItems = existing?.items ? JSON.parse(JSON.stringify(existing.items)) : [{ name:'', quantity:1, unit:'式', unitPrice:0 }];
 
-  openModal(`<div class="modal" style="max-width:720px;max-height:90vh;overflow-y:auto">
+  openModal(`<div class="modal" style="max-width:960px;width:95vw;max-height:90vh;overflow-y:auto">
     <div class="modal-header"><h3>${existing ? '請求書を編集' : '請求書を作成'}</h3><button class="modal-close" onclick="closeModal()">×</button></div>
     <div class="modal-body">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
@@ -4125,7 +4125,7 @@ function renderInvItems() {
   if (!c) return;
   c.innerHTML = _invItems.map((item, i) =>
     `<div style="display:flex;gap:6px;margin-bottom:6px;align-items:center">
-      <input class="form-control" style="flex:1;min-width:120px" placeholder="品名" value="${esc(item.name||'')}" onchange="_invItems[${i}].name=this.value;updateInvTotal()">
+      <input class="form-control" style="flex:1;min-width:200px" placeholder="品名" value="${esc(item.name||'')}" onchange="_invItems[${i}].name=this.value;updateInvTotal()">
       <input type="number" class="form-control" style="width:60px" value="${item.quantity||1}" min="1" onchange="_invItems[${i}].quantity=parseInt(this.value)||1;updateInvTotal()">
       <select class="form-control" style="width:50px" onchange="_invItems[${i}].unit=this.value">
         <option ${item.unit==='式'?'selected':''}>式</option>
