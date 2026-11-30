@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>請求書</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Noto Sans JP', sans-serif; background: #f5f5f5; color: #1c1c1e; font-size: 14px; }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 24px 20px 60px; }
+  .invoice { background: #fff; border: 1px solid #ddd; border-radius: 4px; padding: 48px 48px 36px; }
+  .inv-top { display: flex; justify-content: flex-end; gap: 24px; margin-bottom: 8px; font-size: 13px; color: #333; }
+  .inv-title { text-align: center; font-size: 28px; font-weight: 700; letter-spacing: 0.2em; margin-bottom: 32px; }
+  .inv-header { display: flex; justify-content: space-between; margin-bottom: 28px; }
+  .inv-left { flex: 1; }
+  .inv-right { text-align: right; font-size: 13px; color: #333; line-height: 1.8; }
+  .inv-right .company { font-size: 16px; font-weight: 700; color: #1c1c1e; }
+  .recipient { font-size: 18px; font-weight: 700; border-bottom: 2px solid #1c1c1e; display: inline-block; padding-bottom: 4px; margin-bottom: 12px; }
+  .subject { font-size: 13px; color: #555; margin-bottom: 16px; }
+  .summary { display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; }
+  .summary-left { }
+  .summary-label { font-size: 14px; font-weight: 500; color: #333; }
+  .summary-amount { font-size: 28px; font-weight: 700; margin-top: 4px; }
+  .summary-due { font-size: 13px; color: #555; margin-top: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 24px; }
+  thead th { background: #f0f0f0; padding: 10px 12px; font-weight: 600; font-size: 12px; color: #333; border-bottom: 2px solid #ccc; text-align: left; }
+  thead th.r { text-align: right; }
+  thead th.c { text-align: center; }
+  tbody td { padding: 10px 12px; border-bottom: 1px solid #e5e5e5; }
+  tbody td.r { text-align: right; }
+  tbody td.c { text-align: center; white-space: nowrap; }
+  tfoot td { padding: 10px 12px; font-weight: 500; }
+  tfoot td.r { text-align: right; }
+  .subtotal-row td { border-top: 1px solid #ccc; font-size: 13px; }
+  .tax-row td { font-size: 13px; color: #555; }
+  .total-row td { border-top: 2px solid #1c1c1e; font-size: 16px; font-weight: 700; }
+  .notes { margin-top: 24px; font-size: 13px; color: #333; line-height: 1.8; white-space: pre-wrap; }
+  .bank { margin-top: 20px; font-size: 13px; color: #333; line-height: 1.8; }
+  .bank-label { font-weight: 600; }
+  .btn { padding: 7px 14px; border-radius: 6px; font-size: 12px; cursor: pointer; border: 1px solid #ddd; background: #fff; color: #1c1c1e; font-family: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
+  .btn-primary { background: #1a6bbf; color: #fff; border-color: #1a6bbf; }
+  .error-box { background: #fff0ef; border: 1px solid #c0392b; border-radius: 8px; padding: 24px; margin-top: 40px; text-align: center; color: #c0392b; line-height: 1.8; }
+  @media print {
+    body { background: #fff; }
+    .wrap { padding: 0; max-width: none; }
+    .print-hide { display: none !important; }
+    .invoice { border: none; padding: 24px; }
+  }
+  @media (max-width: 600px) {
+    .invoice { padding: 24px 16px; }
+    .inv-header { flex-direction: column-reverse; gap: 16px; }
+    .inv-right { text-align: left; }
+    .summary-amount { font-size: 22px; }
+  }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.2/html2pdf.bundle.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div id="pdf-actions" class="print-hide" style="display:none;margin-bottom:16px;text-align:right">
+    <button class="btn btn-primary" onclick="downloadPDF()" id="pdfBtn">PDF ダウンロード</button>
+    <button class="btn" onclick="window.print()" style="margin-left:8px">印刷</button>
+  </div>
+  <div id="root"></div>
+</div>
+<script>
+var LZString=function(){var f=String.fromCharCode,keyStrUriSafe="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-$",baseReverseDic={};function getBaseValue(alphabet,character){if(!baseReverseDic[alphabet]){baseReverseDic[alphabet]={};for(var i=0;i<alphabet.length;i++)baseReverseDic[alphabet][alphabet.charAt(i)]=i}return baseReverseDic[alphabet][character]}function _decompress(length,resetValue,getNextValue){var dictionary=[],next,enlargeIn=4,dictSize=4,numBits=3,entry="",result=[],i,w,bits,resb,maxpower,power,c,data={val:getNextValue(0),position:resetValue,index:1};for(i=0;i<3;i+=1)dictionary[i]=i;bits=0;maxpower=Math.pow(2,2);power=1;while(power!=maxpower){resb=data.val&data.position;data.position>>=1;if(data.position==0){data.position=resetValue;data.val=getNextValue(data.index++)}bits|=(resb>0?1:0)*power;power<<=1}switch(next=bits){case 0:bits=0;maxpower=Math.pow(2,8);power=1;while(power!=maxpower){resb=data.val&data.position;data.position>>=1;if(data.position==0){data.position=resetValue;data.val=getNextValue(data.index++)}bits|=(resb>0?1:0)*power;power<<=1}c=f(bits);break;case 1:bits=0;maxpower=Math.pow(2,16);power=1;while(power!=maxpower){resb=data.val&data.position;data.position>>=1;if(data.position==0){data.position=resetValue;data.val=getNextValue(data.index++)}bits|=(resb>0?1:0)*power;power<<=1}c=f(bits);break;case 2:return""}dictionary[3]=c;w=c;result.push(c);while(true){if(data.index>length)return"";bits=0;maxpower=Math.pow(2,numBits);power=1;while(power!=maxpower){resb=data.val&data.position;data.position>>=1;if(data.position==0){data.position=resetValue;data.val=getNextValue(data.index++)}bits|=(resb>0?1:0)*power;power<<=1}switch(c=bits){case 0:bits=0;maxpower=Math.pow(2,8);power=1;while(power!=maxpower){resb=data.val&data.position;data.position>>=1;if(data.position==0){data.position=resetValue;data.val=getNextValue(data.index++)}bits|=(resb>0?1:0)*power;power<<=1}dictionary[dictSize++]=f(bits);c=dictSize-1;enlargeIn--;break;case 1:bits=0;maxpower=Math.pow(2,16);power=1;while(power!=maxpower){resb=data.val&data.position;data.position>>=1;if(data.position==0){data.position=resetValue;data.val=getNextValue(data.index++)}bits|=(resb>0?1:0)*power;power<<=1}dictionary[dictSize++]=f(bits);c=dictSize-1;enlargeIn--;break;case 2:return result.join("")}if(enlargeIn==0){enlargeIn=Math.pow(2,numBits);numBits++}if(dictionary[c]){entry=dictionary[c]}else{if(c===dictSize){entry=w+w.charAt(0)}else{return null}}result.push(entry);dictionary[dictSize++]=w+entry.charAt(0);enlargeIn--;if(enlargeIn==0){enlargeIn=Math.pow(2,numBits);numBits++}w=entry}}return{decompressFromEncodedURIComponent:function(input){if(input==null)return"";if(input=="")return null;input=input.replace(/ /g,"+");return _decompress(input.length,32,function(index){return getBaseValue(keyStrUriSafe,input.charAt(index))})}}}();
+
+function render() {
+  var root = document.getElementById('root');
+  var params = new URLSearchParams(location.search);
+  var compressed = params.get('z');
+  if (!compressed) {
+    root.innerHTML = '<div class="error-box">URLが正しくありません。<br>請求管理ページから請求書URLを生成してください。</div>';
+    return;
+  }
+  var data;
+  try {
+    var decompressed = LZString.decompressFromEncodedURIComponent(compressed);
+    if (!decompressed) throw new Error('decompression failed');
+    data = JSON.parse(decompressed);
+  } catch(e) {
+    root.innerHTML = '<div class="error-box">データの読み込みに失敗しました。</div>';
+    return;
+  }
+
+  var d = data;
+  document.title = '請求書 ' + (d.number||'') + ' - ' + (d.recipient||'');
+  window._invData = d;
+  document.getElementById('pdf-actions').style.display = 'block';
+
+  // 明細行
+  var rows = '';
+  var subtotal = 0;
+  (d.items || []).forEach(function(item) {
+    var amt = (item.quantity || 0) * (item.unitPrice || 0);
+    subtotal += amt;
+    rows += '<tr>'
+      + '<td>' + (item.name||'') + '</td>'
+      + '<td class="c">' + (item.quantity||'') + ' ' + (item.unit||'') + '</td>'
+      + '<td class="r">' + (item.unitPrice||0).toLocaleString() + '</td>'
+      + '<td class="r">' + amt.toLocaleString() + '</td>'
+      + '</tr>';
+  });
+
+  var taxRate = d.taxRate != null ? d.taxRate : 10;
+  var tax = Math.floor(subtotal * taxRate / 100);
+  var total = subtotal + tax;
+
+  // 日付フォーマット
+  var dateStr = d.date || '';
+  if (dateStr) {
+    var dp = dateStr.split('-');
+    dateStr = dp[0] + '年' + parseInt(dp[1]) + '月' + parseInt(dp[2]) + '日';
+  }
+  var dueStr = d.dueDate || '';
+  if (dueStr) {
+    var ddp = dueStr.split('-');
+    dueStr = ddp[0] + '年' + parseInt(ddp[1]) + '月' + parseInt(ddp[2]) + '日';
+  }
+
+  var issuer = d.issuer || {};
+
+  root.innerHTML = '<div class="invoice" id="invoice-content">'
+    + '<div class="inv-top">'
+    + '<div>' + dateStr + '</div>'
+    + (d.number ? '<div>請求番号: ' + d.number + '</div>' : '')
+    + '</div>'
+    + '<div class="inv-title">請求書</div>'
+    + '<div class="inv-header">'
+    + '<div class="inv-left">'
+    + '<div class="recipient">' + (d.recipient||'') + ' 御中</div>'
+    + (d.subject ? '<div class="subject">件名 : ' + d.subject + '</div>' : '')
+    + '<div style="font-size:13px;color:#555">下記のとおりご請求申し上げます。</div>'
+    + '<div class="summary-left" style="margin-top:20px">'
+    + '<div class="summary-label">ご請求金額</div>'
+    + '<div class="summary-amount">¥ ' + total.toLocaleString() + ' -</div>'
+    + (dueStr ? '<div class="summary-due">お支払い期限 : ' + dueStr + '</div>' : '')
+    + '</div>'
+    + '</div>'
+    + '<div class="inv-right">'
+    + (issuer.company ? '<div class="company">' + issuer.company + '</div>' : '')
+    + (issuer.person ? '<div>担当：' + issuer.person + '</div>' : '')
+    + (issuer.zip ? '<div>〒' + issuer.zip + '</div>' : '')
+    + (issuer.address ? '<div>' + issuer.address + '</div>' : '')
+    + (issuer.tel ? '<div>TEL: ' + issuer.tel + '</div>' : '')
+    + (issuer.email ? '<div>' + issuer.email + '</div>' : '')
+    + (issuer.taxId ? '<div>登録番号: ' + issuer.taxId + '</div>' : '')
+    + '</div>'
+    + '</div>'
+
+    + '<table>'
+    + '<thead><tr><th>品番・品名</th><th class="c">数量</th><th class="r">単価</th><th class="r">金額</th></tr></thead>'
+    + '<tbody>' + rows + '</tbody>'
+    + '<tfoot>'
+    + '<tr class="subtotal-row"><td colspan="3" class="r">小計</td><td class="r">' + subtotal.toLocaleString() + '</td></tr>'
+    + '<tr class="tax-row"><td colspan="3" class="r">消費税 (' + taxRate + '%)</td><td class="r">' + tax.toLocaleString() + '</td></tr>'
+    + '<tr class="total-row"><td colspan="3" class="r">合計</td><td class="r">' + total.toLocaleString() + '</td></tr>'
+    + '</tfoot>'
+    + '</table>'
+
+    + (d.notes ? '<div class="notes">' + d.notes.replace(/</g,'&lt;').replace(/\n/g,'<br>') + '</div>' : '')
+    + (d.bank ? '<div class="bank"><span class="bank-label">お振込先：</span><br>' + d.bank.replace(/</g,'&lt;').replace(/\n/g,'<br>') + '</div>' : '')
+
+    + '</div>';
+}
+
+function downloadPDF() {
+  var btn = document.getElementById('pdfBtn');
+  btn.textContent = '生成中…';
+  btn.disabled = true;
+  var el = document.getElementById('invoice-content');
+  var d = window._invData || {};
+  var filename = '請求書_' + (d.number||'').replace(/[\/\\:]/g,'_') + '.pdf';
+  html2pdf().set({
+    margin: [8, 8, 8, 8],
+    filename: filename,
+    image: { type:'jpeg', quality:0.98 },
+    html2canvas: { scale:2, useCORS:true, letterRendering:true },
+    jsPDF: { unit:'mm', format:'a4', orientation:'portrait' },
+    pagebreak: { mode:['avoid-all','css','legacy'] }
+  }).from(el).save().then(function() {
+    btn.textContent = 'PDF ダウンロード';
+    btn.disabled = false;
+  }).catch(function() {
+    btn.textContent = 'PDF ダウンロード';
+    btn.disabled = false;
+    alert('PDF生成に失敗しました。');
+  });
+}
+
+render();
+</script>
+</body>
+</html>

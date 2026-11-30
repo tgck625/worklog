@@ -427,6 +427,8 @@ const SK = {
   prepWork:      'staff_mgmt_prep_work',
   archivedStaffs:'staff_mgmt_archived_staffs',
   invoices:      'staff_mgmt_invoices',
+  invoiceIssuer: 'staff_mgmt_invoice_issuer',
+  savedInvoices: 'staff_mgmt_saved_invoices',
   customTransport:'staff_mgmt_custom_transport',
   confirmedSnapshots:'staff_mgmt_confirmed_snapshots',
 };
@@ -510,6 +512,8 @@ const SYNC_KEYS = [
   'staff_mgmt_archived_staffs',
   'staff_mgmt_paid_amounts',
   'staff_mgmt_invoices',
+  'staff_mgmt_invoice_issuer',
+  'staff_mgmt_saved_invoices',
   'staff_mgmt_billing',
   'staff_mgmt_billing_amounts',
   'staff_mgmt_custom_transport',
@@ -3972,7 +3976,7 @@ function removeMakerFromForm(i) {
 }
 
 function renderBilling(content, right) {
-  right.innerHTML = '';
+  right.innerHTML = '<button class="btn btn-primary" onclick="openInvoiceCreateModal()">請求書を作成</button>';
   const events = load(SK.events,[]);
   const venues = load(SK.venues,[]);
   const cats   = load(SK.cats,[]);
@@ -4008,15 +4012,201 @@ function renderBilling(content, right) {
     + '<div><span style="color:var(--ink-soft)">請求済み</span> <strong style="color:var(--green-dark)">¥' + totalBilled.toLocaleString() + '</strong></div>'
     + '<div style="border-left:1px solid var(--surface-3);padding-left:16px"><span style="color:var(--ink-soft)">合計</span> <strong style="color:var(--accent)">¥' + (totalBilled + totalUnbilled).toLocaleString() + '</strong></div>'
     + '</div>';
+  // 保存済み請求書一覧
+  const savedInvs = load(SK.savedInvoices, []).slice().sort((a,b) => (b.date||'').localeCompare(a.date||''));
+  const invListHtml = savedInvs.length ? '<div class="card" style="margin-top:16px"><div class="card-header"><h3>作成済み請求書</h3></div>'
+    + savedInvs.map(inv => {
+      const subtotal = (inv.items||[]).reduce((s,it) => s+(it.quantity||1)*(it.unitPrice||0), 0);
+      const tax = Math.floor(subtotal * (inv.taxRate||10) / 100);
+      return '<div style="display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--surface-3)">'
+        + '<div style="flex:1;min-width:0">'
+        + '<div style="font-size:13px;font-weight:500">' + (inv.number||'-') + '　' + (inv.recipient||'') + '</div>'
+        + '<div style="font-size:11px;color:var(--ink-soft)">' + (inv.date||'') + '　¥' + (subtotal+tax).toLocaleString() + '</div>'
+        + '</div>'
+        + '<button class="btn btn-sm" style="font-size:10px" onclick="openInvoiceCreateModal('+inv.id+')">編集</button>'
+        + '<button class="btn btn-sm" style="font-size:10px" onclick="var d=load(SK.savedInvoices,[]).find(x=>x.id==='+inv.id+');if(d){var c=LZString.compressToEncodedURIComponent(JSON.stringify(d));window.open(location.origin+\'/eventstaff-shift/invoice_view.html?z=\'+c,\'_blank\')}">PDF ↗</button>'
+        + '<button class="btn btn-sm btn-danger" style="font-size:10px" onclick="if(confirm(\'削除しますか？\')){save(SK.savedInvoices,load(SK.savedInvoices,[]).filter(x=>x.id!=='+inv.id+'));renderPage()}">削除</button>'
+        + '</div>';
+    }).join('') + '</div>' : '';
+
   content.innerHTML = '<div class="card" style="overflow:hidden">'
     + (billingRows || '<div class="empty-state" style="padding:32px">イベントがありません</div>')
     + summaryBar
-    + '</div>';
+    + '</div>'
+    + invListHtml;
 }
 function saveBillingAmount(evId, amount) {
   const amounts = load(SK.billingAmounts, {});
   amounts[evId] = amount;
   save(SK.billingAmounts, amounts);
+}
+
+// =====================================================
+// INVOICE CREATE (請求書作成)
+// =====================================================
+let _invItems = [];
+function openInvoiceCreateModal(editId) {
+  const issuer = load(SK.invoiceIssuer, {
+    company: 'Lawin株式会社', person: '柘植千佳',
+    zip: '470-0156', address: '愛知県愛知郡東郷町御岳\n二丁目１番地１',
+    tel: '09035570773', email: 'info@kodawarin.shop',
+    taxId: 'T9180001125984',
+    bank: '楽天銀行 第一営業支店 (普) 7623493 ラウイン（カ'
+  });
+  const saved = load(SK.savedInvoices, []);
+  const existing = editId ? saved.find(x => x.id === editId) : null;
+
+  const today = new Date();
+  const defDate = existing?.date || today.toISOString().slice(0,10);
+  const nextMonth = new Date(today.getFullYear(), today.getMonth()+2, 0);
+  const defDue = existing?.dueDate || (nextMonth.getFullYear()+'-'+String(nextMonth.getMonth()+1).padStart(2,'0')+'-'+String(nextMonth.getDate()).padStart(2,'0'));
+  const defNumber = existing?.number || ((today.getFullYear()%100) + String(today.getMonth()+1).padStart(2,'0') + '-');
+  const defRecipient = existing?.recipient || '';
+  const defSubject = existing?.subject || '';
+  const defNotes = existing?.notes || 'お手数おかけしますが、振込手数料は貴社にてご負担をよろしくお願い致します。\nいつも、ありがとうございます。';
+  const defTaxRate = existing?.taxRate != null ? existing.taxRate : 10;
+
+  _invItems = existing?.items ? JSON.parse(JSON.stringify(existing.items)) : [{ name:'', quantity:1, unit:'式', unitPrice:0 }];
+
+  openModal(`<div class="modal" style="max-width:720px;max-height:90vh;overflow-y:auto">
+    <div class="modal-header"><h3>${existing ? '請求書を編集' : '請求書を作成'}</h3><button class="modal-close" onclick="closeModal()">×</button></div>
+    <div class="modal-body">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
+        <div class="form-group" style="margin:0"><label class="form-label">請求番号</label>
+          <input class="form-control" id="inv_number" value="${esc(defNumber)}"></div>
+        <div class="form-group" style="margin:0"><label class="form-label">発行日</label>
+          <input type="date" class="form-control" id="inv_date" value="${defDate}"></div>
+        <div class="form-group" style="margin:0"><label class="form-label">宛先（会社名）</label>
+          <input class="form-control" id="inv_recipient" value="${esc(defRecipient)}" placeholder="例：有限会社ザットインターナショナル"></div>
+        <div class="form-group" style="margin:0"><label class="form-label">支払期限</label>
+          <input type="date" class="form-control" id="inv_due" value="${defDue}"></div>
+      </div>
+      <div class="form-group"><label class="form-label">件名</label>
+        <input class="form-control" id="inv_subject" value="${esc(defSubject)}" placeholder="例：11月開催のこだわりん食育イベントについて"></div>
+
+      <div style="font-size:11px;font-weight:500;color:var(--ink-soft);margin-bottom:8px;margin-top:8px">明細</div>
+      <div id="inv_items_container"></div>
+      <button class="btn btn-sm" onclick="_invItems.push({name:'',quantity:1,unit:'式',unitPrice:0});renderInvItems()" style="margin-bottom:12px">＋ 行を追加</button>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
+        <div class="form-group" style="margin:0"><label class="form-label">消費税率（%）</label>
+          <input type="number" class="form-control" id="inv_tax" value="${defTaxRate}" min="0" max="100"></div>
+        <div class="form-group" style="margin:0"><label class="form-label">小計 → 合計</label>
+          <div id="inv_total_display" style="font-size:15px;font-weight:600;padding-top:6px">-</div></div>
+      </div>
+      <div class="form-group"><label class="form-label">備考</label>
+        <textarea class="form-control" id="inv_notes" rows="3" style="resize:vertical">${esc(defNotes)}</textarea></div>
+
+      <details style="margin-top:8px">
+        <summary style="font-size:11px;color:var(--ink-soft);cursor:pointer">発行者情報（変更可）</summary>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+          <div class="form-group" style="margin:0"><label class="form-label">会社名</label><input class="form-control" id="inv_iss_company" value="${esc(issuer.company||'')}"></div>
+          <div class="form-group" style="margin:0"><label class="form-label">担当者</label><input class="form-control" id="inv_iss_person" value="${esc(issuer.person||'')}"></div>
+          <div class="form-group" style="margin:0"><label class="form-label">郵便番号</label><input class="form-control" id="inv_iss_zip" value="${esc(issuer.zip||'')}"></div>
+          <div class="form-group" style="margin:0"><label class="form-label">TEL</label><input class="form-control" id="inv_iss_tel" value="${esc(issuer.tel||'')}"></div>
+          <div class="form-group" style="margin:0;grid-column:span 2"><label class="form-label">住所</label><input class="form-control" id="inv_iss_address" value="${esc((issuer.address||'').replace(/\n/g,' '))}"></div>
+          <div class="form-group" style="margin:0"><label class="form-label">メール</label><input class="form-control" id="inv_iss_email" value="${esc(issuer.email||'')}"></div>
+          <div class="form-group" style="margin:0"><label class="form-label">登録番号</label><input class="form-control" id="inv_iss_taxid" value="${esc(issuer.taxId||'')}"></div>
+          <div class="form-group" style="margin:0;grid-column:span 2"><label class="form-label">振込先</label><input class="form-control" id="inv_iss_bank" value="${esc(issuer.bank||'')}"></div>
+        </div>
+      </details>
+    </div>
+    <div class="modal-footer" style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" onclick="closeModal()">キャンセル</button>
+      <button class="btn" onclick="previewInvoice(${editId||0})">プレビュー ↗</button>
+      <button class="btn btn-primary" onclick="saveAndOpenInvoice(${editId||0})">保存してPDF用に開く</button>
+    </div>
+  </div>`);
+  renderInvItems();
+}
+
+function renderInvItems() {
+  const c = document.getElementById('inv_items_container');
+  if (!c) return;
+  c.innerHTML = _invItems.map((item, i) =>
+    `<div style="display:flex;gap:6px;margin-bottom:6px;align-items:center">
+      <input class="form-control" style="flex:1;min-width:120px" placeholder="品名" value="${esc(item.name||'')}" onchange="_invItems[${i}].name=this.value;updateInvTotal()">
+      <input type="number" class="form-control" style="width:60px" value="${item.quantity||1}" min="1" onchange="_invItems[${i}].quantity=parseInt(this.value)||1;updateInvTotal()">
+      <select class="form-control" style="width:50px" onchange="_invItems[${i}].unit=this.value">
+        <option ${item.unit==='式'?'selected':''}>式</option>
+        <option ${item.unit==='枚'?'selected':''}>枚</option>
+        <option ${item.unit==='個'?'selected':''}>個</option>
+        <option ${item.unit==='人'?'selected':''}>人</option>
+        <option ${item.unit==='日'?'selected':''}>日</option>
+        <option ${item.unit==='回'?'selected':''}>回</option>
+      </select>
+      <input type="number" class="form-control" style="width:100px;text-align:right" placeholder="単価" value="${item.unitPrice||0}" min="0" onchange="_invItems[${i}].unitPrice=parseInt(this.value)||0;updateInvTotal()">
+      <span style="font-size:12px;color:var(--ink-soft);min-width:70px;text-align:right">¥${((item.quantity||1)*(item.unitPrice||0)).toLocaleString()}</span>
+      <button class="btn" style="padding:2px 6px;font-size:11px" onclick="_invItems.splice(${i},1);renderInvItems()">✕</button>
+    </div>`
+  ).join('');
+  updateInvTotal();
+}
+
+function updateInvTotal() {
+  const el = document.getElementById('inv_total_display');
+  if (!el) return;
+  const subtotal = _invItems.reduce((s,it) => s + (it.quantity||1)*(it.unitPrice||0), 0);
+  const taxRate = parseInt(document.getElementById('inv_tax')?.value) || 0;
+  const tax = Math.floor(subtotal * taxRate / 100);
+  el.textContent = '¥' + subtotal.toLocaleString() + ' + 税¥' + tax.toLocaleString() + ' = ¥' + (subtotal+tax).toLocaleString();
+}
+
+function buildInvoiceData(editId) {
+  const issuer = {
+    company: document.getElementById('inv_iss_company').value,
+    person: document.getElementById('inv_iss_person').value,
+    zip: document.getElementById('inv_iss_zip').value,
+    address: document.getElementById('inv_iss_address').value,
+    tel: document.getElementById('inv_iss_tel').value,
+    email: document.getElementById('inv_iss_email').value,
+    taxId: document.getElementById('inv_iss_taxid').value,
+    bank: document.getElementById('inv_iss_bank').value
+  };
+  // 発行者情報を保存
+  save(SK.invoiceIssuer, issuer);
+
+  return {
+    number: document.getElementById('inv_number').value,
+    date: document.getElementById('inv_date').value,
+    dueDate: document.getElementById('inv_due').value,
+    recipient: document.getElementById('inv_recipient').value,
+    subject: document.getElementById('inv_subject').value,
+    items: _invItems.filter(it => it.name || it.unitPrice),
+    taxRate: parseInt(document.getElementById('inv_tax').value) || 0,
+    notes: document.getElementById('inv_notes').value,
+    bank: issuer.bank,
+    issuer: issuer
+  };
+}
+
+function previewInvoice(editId) {
+  const data = buildInvoiceData(editId);
+  const compressed = LZString.compressToEncodedURIComponent(JSON.stringify(data));
+  window.open(location.origin + '/eventstaff-shift/invoice_view.html?z=' + compressed, '_blank');
+}
+
+function saveAndOpenInvoice(editId) {
+  const data = buildInvoiceData(editId);
+  if (!data.recipient) { alert('宛先を入力してください'); return; }
+
+  // 保存
+  const saved = load(SK.savedInvoices, []);
+  if (editId) {
+    const idx = saved.findIndex(x => x.id === editId);
+    if (idx >= 0) saved[idx] = { ...data, id: editId };
+    else { data.id = Date.now(); saved.push(data); }
+  } else {
+    data.id = Date.now();
+    saved.push(data);
+  }
+  save(SK.savedInvoices, saved);
+
+  // 開く
+  const compressed = LZString.compressToEncodedURIComponent(JSON.stringify(data));
+  window.open(location.origin + '/eventstaff-shift/invoice_view.html?z=' + compressed, '_blank');
+  closeModal();
+  renderPage();
 }
 
 function renderPayment(content, right) {
