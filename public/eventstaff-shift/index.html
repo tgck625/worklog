@@ -4917,11 +4917,46 @@ const _plOpenMonths = new Set();
 const _plOpenEvents = new Set();
 
 function calcEventStaffCost(ev) {
-  let total = 0;
+  const allExtras = load(SK.extraCosts, {});
+  let pay = 0, extra = 0;
   (ev.staffAssignments || []).forEach(a => {
-    if (a.status === 'worked') total += calcPay(ev, a.staffId).total;
+    if (a.status !== 'worked') return;
+    pay += calcPay(ev, a.staffId).total;
+    const exArr = allExtras[`${a.staffId}:${ev.id}`] || [];
+    extra += exArr.reduce((s,x) => s + (x.amount||0), 0);
   });
-  return total;
+  return pay + extra;
+}
+
+// 月単位のスタッフ関連コスト（交通費＋事前準備）
+function calcMonthStaffOverhead(month) {
+  const events = load(SK.events, []);
+  const venues = load(SK.venues, []);
+  const staffs = load(SK.staffs, []);
+  const allPrepWork = load(SK.prepWork, []);
+  // 月の稼働スタッフを集める
+  const staffIds = new Set();
+  events.filter(e => (e.date||'').startsWith(month)).forEach(e => {
+    (e.staffAssignments||[]).forEach(a => { if (a.status === 'worked') staffIds.add(a.staffId); });
+  });
+  let transport = 0, prep = 0;
+  staffIds.forEach(sid => {
+    const s = staffs.find(x => x.id === sid);
+    if (!s) return;
+    // 交通費
+    let mDist = 0;
+    events.filter(e => (e.date||'').startsWith(month) && e.staffAssignments.some(a => a.staffId === sid && a.status === 'worked'))
+      .forEach(e => {
+        const v = venues.find(x => x.id === e.venueId);
+        const d = getRoadDistKm(s, v);
+        if (d !== null) mDist += d * 2;
+      });
+    transport += getMonthTransport(sid, month, mDist);
+  });
+  // 事前準備
+  prep = allPrepWork.filter(pw => (pw.date||'').startsWith(month))
+    .reduce((s, pw) => s + calcPrepTotal(pw), 0);
+  return { transport, prep };
 }
 
 function getEventRevenues(evId) {
@@ -5125,7 +5160,8 @@ function renderPL(content, right) {
   // ── 月別アコーディオン ──
   const monthBlocks = sortedMonths.map(m => {
     const md = monthData[m];
-    const varTotal = md.staffCost + md.expCost;
+    const overhead = calcMonthStaffOverhead(m);
+    const varTotal = md.staffCost + md.expCost + overhead.transport + overhead.prep;
     const mFixed = fixedCosts.filter(fc => (!fc.from || fc.from <= m) && (!fc.to || fc.to >= m))
       .reduce((s,fc) => s+(fc.amount||0), 0);
     const totalExp = varTotal + mFixed;
@@ -5167,7 +5203,7 @@ function renderPL(content, right) {
 
           // 費用明細
           const expLines = [];
-          expLines.push(`<div style="display:flex;justify-content:space-between;padding:2px 0"><span>スタッフ支払い（自動）</span><span>¥${staffCost.toLocaleString()}</span></div>`);
+          expLines.push(`<div style="display:flex;justify-content:space-between;padding:2px 0"><span>スタッフ日給・ロジ・追加費用（自動）</span><span>¥${staffCost.toLocaleString()}</span></div>`);
           exps.forEach(x => {
             expLines.push(`<div style="display:flex;justify-content:space-between;align-items:center;padding:2px 0">
               <span>${EXP_LABELS[x.type]||''}: ${esc(x.payee||'-')}${x.memo?' ('+esc(x.memo)+')':''}</span>
@@ -5236,7 +5272,9 @@ function renderPL(content, right) {
           </div>
         </div>
         ${isOpen ? `<div style="margin-top:6px;display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--ink-soft);padding-left:28px">
-          <span>スタッフ: ¥${md.staffCost.toLocaleString()}</span>
+          <span>スタッフ日給等: ¥${md.staffCost.toLocaleString()}</span>
+          ${overhead.transport ? `<span>交通費: ¥${overhead.transport.toLocaleString()}</span>` : ''}
+          ${overhead.prep ? `<span>事前準備: ¥${overhead.prep.toLocaleString()}</span>` : ''}
           ${md.expCost ? `<span>その他経費: ¥${md.expCost.toLocaleString()}</span>` : ''}
           ${mFixed ? `<span>固定費: ¥${mFixed.toLocaleString()}</span>` : ''}
         </div>` : ''}
