@@ -5119,7 +5119,7 @@ function renderPL(content, right) {
     monthData[m].expCost += expCost;
   });
 
-  const sortedMonths = Object.keys(monthData).sort().reverse();
+  const sortedMonths = Object.keys(monthData).sort();
   let grandRev = 0, grandExp = 0;
 
   // ── 月別アコーディオン ──
