@@ -4928,22 +4928,22 @@ function calcEventStaffCost(ev) {
   return pay + extra;
 }
 
-// 月単位のスタッフ関連コスト（交通費＋事前準備）
+// 月単位のスタッフ関連コスト（交通費＋事前準備）詳細付き
 function calcMonthStaffOverhead(month) {
   const events = load(SK.events, []);
   const venues = load(SK.venues, []);
   const staffs = load(SK.staffs, []);
   const allPrepWork = load(SK.prepWork, []);
-  // 月の稼働スタッフを集める
   const staffIds = new Set();
   events.filter(e => (e.date||'').startsWith(month)).forEach(e => {
     (e.staffAssignments||[]).forEach(a => { if (a.status === 'worked') staffIds.add(a.staffId); });
   });
   let transport = 0, prep = 0;
+  const transportDetail = [];
+  const prepDetail = [];
   staffIds.forEach(sid => {
     const s = staffs.find(x => x.id === sid);
     if (!s) return;
-    // 交通費
     let mDist = 0;
     events.filter(e => (e.date||'').startsWith(month) && e.staffAssignments.some(a => a.staffId === sid && a.status === 'worked'))
       .forEach(e => {
@@ -4951,12 +4951,15 @@ function calcMonthStaffOverhead(month) {
         const d = getRoadDistKm(s, v);
         if (d !== null) mDist += d * 2;
       });
-    transport += getMonthTransport(sid, month, mDist);
+    const t = getMonthTransport(sid, month, mDist);
+    if (t > 0) { transport += t; transportDetail.push({ name: s.name, amount: t }); }
   });
-  // 事前準備
-  prep = allPrepWork.filter(pw => (pw.date||'').startsWith(month))
-    .reduce((s, pw) => s + calcPrepTotal(pw), 0);
-  return { transport, prep };
+  allPrepWork.filter(pw => (pw.date||'').startsWith(month)).forEach(pw => {
+    const s = staffs.find(x => x.id === pw.staffId);
+    const total = calcPrepTotal(pw);
+    if (total > 0) { prep += total; prepDetail.push({ name: s?.name||'-', desc: pw.description||'事前準備', date: pw.date, amount: total }); }
+  });
+  return { transport, prep, transportDetail, prepDetail };
 }
 
 function getEventRevenues(evId) {
@@ -5272,14 +5275,33 @@ function renderPL(content, right) {
             <div style="font-size:11px;color:${profit>=0?'var(--green-dark)':'var(--red)'}">${md.revenue>0?Math.round(profit/md.revenue*100):0}%</div>
           </div>
         </div>
-        ${isOpen ? `<div style="margin-top:6px;display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--ink-soft);padding-left:28px">
-          <span>スタッフ日給等: ¥${md.staffCost.toLocaleString()}</span>
-          ${overhead.transport ? `<span>交通費: ¥${overhead.transport.toLocaleString()}</span>` : ''}
-          ${overhead.prep ? `<span>事前準備: ¥${overhead.prep.toLocaleString()}</span>` : ''}
-          ${md.expCost ? `<span>その他経費: ¥${md.expCost.toLocaleString()}</span>` : ''}
-          ${mFixed ? `<span>固定費: ¥${mFixed.toLocaleString()}</span>` : ''}
-        </div>` : ''}
       </div>
+      ${isOpen ? (() => {
+        // 月内の費用内訳テーブル（イベント外コスト）
+        const mfcs = fixedCosts.filter(fc => (!fc.from || fc.from <= m) && (!fc.to || fc.to >= m));
+        const hasOverhead = overhead.transportDetail.length || overhead.prepDetail.length || mfcs.length;
+        if (!hasOverhead) return '';
+        const tdL = 'padding:3px 16px 3px 32px;font-size:12px;';
+        const tdR = 'padding:3px 16px;font-size:12px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;color:#2980b9;';
+        let rows = '';
+        if (overhead.transportDetail.length) {
+          rows += `<tr><td colspan="2" style="padding:8px 16px 2px 32px;font-size:11px;font-weight:700;color:#2980b9;border-bottom:1px solid #ccdce8">交通費</td></tr>`;
+          overhead.transportDetail.forEach(t => { rows += `<tr><td style="${tdL}">${esc(t.name)}</td><td style="${tdR}">¥${t.amount.toLocaleString()}</td></tr>`; });
+        }
+        if (overhead.prepDetail.length) {
+          rows += `<tr><td colspan="2" style="padding:8px 16px 2px 32px;font-size:11px;font-weight:700;color:#2980b9;border-bottom:1px solid #ccdce8">事前準備</td></tr>`;
+          overhead.prepDetail.forEach(p => { rows += `<tr><td style="${tdL}">${p.date.slice(5)} ${esc(p.name)} ${esc(p.desc)}</td><td style="${tdR}">¥${p.amount.toLocaleString()}</td></tr>`; });
+        }
+        if (mfcs.length) {
+          rows += `<tr><td colspan="2" style="padding:8px 16px 2px 32px;font-size:11px;font-weight:700;color:#2980b9;border-bottom:1px solid #ccdce8">固定費</td></tr>`;
+          mfcs.forEach(fc => { rows += `<tr><td style="${tdL}">${esc(fc.name)} <span style="color:var(--ink-faint);font-size:10px">${FC_LABELS[fc.category]||''}</span></td><td style="${tdR}">¥${(fc.amount||0).toLocaleString()}</td></tr>`; });
+        }
+        return `<div style="background:var(--surface);border-top:1px solid var(--surface-3)">
+          <table style="width:100%;border-collapse:collapse">${rows}
+            <tr style="font-weight:600;border-top:1px solid #ccdce8"><td style="padding:6px 16px 6px 32px;font-size:12px;color:#2980b9">月間経費 小計（イベント外）</td><td style="padding:6px 16px;font-size:12px;text-align:right;font-variant-numeric:tabular-nums;color:#2980b9">¥${(overhead.transport+overhead.prep+mFixed).toLocaleString()}</td></tr>
+          </table>
+        </div>`;
+      })() : ''}
       ${evRows}
     </div>`;
   }).join('');
