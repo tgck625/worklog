@@ -431,6 +431,8 @@ const SK = {
   savedInvoices: 'staff_mgmt_saved_invoices',
   customTransport:'staff_mgmt_custom_transport',
   confirmedSnapshots:'staff_mgmt_confirmed_snapshots',
+  eventExpenses:'staff_mgmt_event_expenses',
+  fixedCosts:'staff_mgmt_fixed_costs',
 };
 
 // =====================================================
@@ -520,6 +522,8 @@ const SYNC_KEYS = [
   'staff_mgmt_prep_work',
   'staff_mgmt_dist_cache',
   'staff_mgmt_confirmed_snapshots',
+  'staff_mgmt_event_expenses',
+  'staff_mgmt_fixed_costs',
   'wf_tsuge_pin',
 ];
 let _syncVersion = 0;
@@ -1773,6 +1777,7 @@ const PAGES = [
   { group: '',         id:'categories',   label:'支払い登録',        icon:'$' },
   { group: '',         id:'billing',      label:'請求管理',          icon:'📋' },
   { group: '',         id:'invoices',     label:'外注請求書',        icon:'📄' },
+  { group: '',         id:'pl',           label:'収支管理',          icon:'📊' },
   { group: '設定',     id:'settings',   label:'設定',          icon:'⚙' },
 ];
 
@@ -1816,7 +1821,7 @@ function toggleLock() {
   }
 }
 
-const PIN_PROTECTED = ['payment', 'categories', 'billing', 'invoices'];
+const PIN_PROTECTED = ['payment', 'categories', 'billing', 'invoices', 'pl'];
 const PIN_SK = 'wf_tsuge_pin';
 let _pinUnlocked = false;
 
@@ -1913,6 +1918,7 @@ function renderPage() {
     payment:    renderPayment,
     billing:    renderBilling,
     invoices:   renderInvoices,
+    pl:         renderPL,
     settings:   renderSettings,
   };
   if (map[currentPage]) map[currentPage](content, right);
@@ -4900,6 +4906,333 @@ function deleteInvoice(id) {
   if (!confirm('この請求書を削除しますか？')) return;
   save(SK.invoices, load(SK.invoices, []).filter(x => x.id !== id));
   renderPage();
+}
+
+// =====================================================
+// 収支管理 (P&L)
+// =====================================================
+let _plTab = 'event'; // 'event' | 'month' | 'fixed'
+
+function calcEventStaffCost(ev) {
+  let total = 0;
+  (ev.staffAssignments || []).forEach(a => {
+    if (a.status === 'worked') total += calcPay(ev, a.staffId).total;
+  });
+  return total;
+}
+
+function getEventExpenses(evId) {
+  return load(SK.eventExpenses, []).filter(x => x.eventId === evId);
+}
+
+function saveEventExpense(exp) {
+  const all = load(SK.eventExpenses, []);
+  const idx = all.findIndex(x => x.id === exp.id);
+  if (idx >= 0) all[idx] = exp; else all.push(exp);
+  save(SK.eventExpenses, all);
+}
+
+function deleteEventExpense(expId) {
+  save(SK.eventExpenses, load(SK.eventExpenses, []).filter(x => x.id !== expId));
+}
+
+function openExpenseModal(eventId, editId) {
+  const existing = editId ? load(SK.eventExpenses, []).find(x => x.id === editId) : null;
+  const makers = load(SK.makers, []);
+  const makerOpts = makers.map(m => `<option value="${esc(m.businessName||m.ownerName||'')}" ${existing && existing.payee === (m.businessName||m.ownerName) ? 'selected':''}>${esc(m.businessName||m.ownerName||'')}</option>`).join('');
+  openModal(`<div class="modal" style="max-width:480px">
+    <div class="modal-header"><h3>${existing?'経費を編集':'経費を追加'}</h3><button class="modal-close" onclick="closeModal()">×</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label class="form-label">区分</label>
+        <select class="form-control" id="exp_type">
+          <option value="maker" ${existing?.type==='maker'?'selected':''}>作り手</option>
+          <option value="outsource" ${existing?.type==='outsource'?'selected':''}>外注</option>
+          <option value="other" ${existing?.type==='other'?'selected':''}>その他</option>
+        </select></div>
+      <div class="form-group"><label class="form-label">支払い先</label>
+        <input class="form-control" id="exp_payee" list="exp_payee_list" value="${esc(existing?.payee||'')}">
+        <datalist id="exp_payee_list">${makerOpts}</datalist></div>
+      <div class="form-group"><label class="form-label">金額</label>
+        <input type="number" class="form-control" id="exp_amount" value="${existing?.amount||0}" min="0"></div>
+      <div class="form-group"><label class="form-label">メモ</label>
+        <input class="form-control" id="exp_memo" value="${esc(existing?.memo||'')}"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal()">キャンセル</button>
+      <button class="btn btn-primary" onclick="saveExpenseFromModal(${eventId},${editId||'null'})">保存</button>
+    </div>
+  </div>`);
+}
+
+function saveExpenseFromModal(eventId, editId) {
+  const exp = {
+    id: editId || Date.now(),
+    eventId: eventId,
+    type: document.getElementById('exp_type').value,
+    payee: document.getElementById('exp_payee').value.trim(),
+    amount: parseInt(document.getElementById('exp_amount').value) || 0,
+    memo: document.getElementById('exp_memo').value.trim(),
+  };
+  saveEventExpense(exp);
+  closeModal();
+  renderPage();
+}
+
+function openFixedCostModal(editId) {
+  const existing = editId ? load(SK.fixedCosts, []).find(x => x.id === editId) : null;
+  openModal(`<div class="modal" style="max-width:480px">
+    <div class="modal-header"><h3>${existing?'固定費を編集':'固定費を追加'}</h3><button class="modal-close" onclick="closeModal()">×</button></div>
+    <div class="modal-body">
+      <div class="form-group"><label class="form-label">項目名</label>
+        <input class="form-control" id="fc_name" value="${esc(existing?.name||'')}"></div>
+      <div class="form-group"><label class="form-label">月額</label>
+        <input type="number" class="form-control" id="fc_amount" value="${existing?.amount||0}" min="0"></div>
+      <div class="form-group"><label class="form-label">カテゴリー</label>
+        <select class="form-control" id="fc_category">
+          <option value="rent" ${existing?.category==='rent'?'selected':''}>家賃・賃料</option>
+          <option value="subscription" ${existing?.category==='subscription'?'selected':''}>サブスク・ツール</option>
+          <option value="insurance" ${existing?.category==='insurance'?'selected':''}>保険</option>
+          <option value="salary" ${existing?.category==='salary'?'selected':''}>固定給与</option>
+          <option value="other" ${existing?.category==='other'?'selected':''}>その他</option>
+        </select></div>
+      <div class="form-group"><label class="form-label">開始月 (空欄＝全期間)</label>
+        <input type="month" class="form-control" id="fc_from" value="${existing?.from||''}"></div>
+      <div class="form-group"><label class="form-label">終了月 (空欄＝継続中)</label>
+        <input type="month" class="form-control" id="fc_to" value="${existing?.to||''}"></div>
+      <div class="form-group"><label class="form-label">メモ</label>
+        <input class="form-control" id="fc_memo" value="${esc(existing?.memo||'')}"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal()">キャンセル</button>
+      <button class="btn btn-primary" onclick="saveFixedCostFromModal(${editId||'null'})">保存</button>
+    </div>
+  </div>`);
+}
+
+function saveFixedCostFromModal(editId) {
+  const all = load(SK.fixedCosts, []);
+  const fc = {
+    id: editId || Date.now(),
+    name: document.getElementById('fc_name').value.trim(),
+    amount: parseInt(document.getElementById('fc_amount').value) || 0,
+    category: document.getElementById('fc_category').value,
+    from: document.getElementById('fc_from').value,
+    to: document.getElementById('fc_to').value,
+    memo: document.getElementById('fc_memo').value.trim(),
+  };
+  const idx = all.findIndex(x => x.id === fc.id);
+  if (idx >= 0) all[idx] = fc; else all.push(fc);
+  save(SK.fixedCosts, all);
+  closeModal();
+  renderPage();
+}
+
+function deleteFixedCost(id) {
+  if (!confirm('削除しますか？')) return;
+  save(SK.fixedCosts, load(SK.fixedCosts, []).filter(x => x.id !== id));
+  renderPage();
+}
+
+const FC_LABELS = { rent:'家賃・賃料', subscription:'サブスク・ツール', insurance:'保険', salary:'固定給与', other:'その他' };
+const EXP_LABELS = { maker:'作り手', outsource:'外注', other:'その他' };
+
+function renderPL(content, right) {
+  const tabs = [
+    { id:'event', label:'イベント別収支' },
+    { id:'month', label:'月別収支' },
+    { id:'fixed', label:'固定費管理' },
+  ];
+  if (!['event','month','fixed'].includes(_plTab)) _plTab = 'event';
+
+  const events = load(SK.events, []).slice().sort((a,b) => (b.date||'').localeCompare(a.date||''));
+  const venues = load(SK.venues, []);
+  const cats   = load(SK.cats, []);
+  const billingAmounts = load(SK.billingAmounts, {});
+  const allExpenses = load(SK.eventExpenses, []);
+  const fixedCosts = load(SK.fixedCosts, []);
+
+  let body = '';
+
+  // ── イベント別収支 ──
+  if (_plTab === 'event') {
+    if (!events.length) {
+      body = '<div class="card"><div class="empty-state" style="padding:32px">イベントがありません</div></div>';
+    } else {
+      let totalRev = 0, totalCost = 0;
+      const rows = events.map(ev => {
+        const v = venues.find(x => x.id === ev.venueId);
+        const c = cats.find(x => x.id === ev.categoryId);
+        const revenue = billingAmounts[ev.id] || 0;
+        const staffCost = calcEventStaffCost(ev);
+        const expenses = allExpenses.filter(x => x.eventId === ev.id);
+        const expTotal = expenses.reduce((s,x) => s + (x.amount||0), 0);
+        const totalExp = staffCost + expTotal;
+        const profit = revenue - totalExp;
+        totalRev += revenue;
+        totalCost += totalExp;
+
+        const expDetail = expenses.length
+          ? expenses.map(x => `<span style="font-size:11px;color:var(--ink-soft)">${EXP_LABELS[x.type]||''}: ${(x.payee||'')} ¥${(x.amount||0).toLocaleString()}</span>`).join('　')
+          : '';
+
+        return `<div style="padding:12px 16px;border-bottom:1px solid var(--surface-3)">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <div style="flex:1;min-width:200px">
+              <div style="font-size:13px;font-weight:500">${ev.date}　${v?.name||'-'}</div>
+              <div style="font-size:11px;color:var(--ink-soft)">${c?.name||''}　稼働${(ev.staffAssignments||[]).filter(a=>a.status==='worked').length}名</div>
+            </div>
+            <div style="text-align:right;min-width:100px">
+              <div style="font-size:11px;color:var(--ink-soft)">売上</div>
+              <div style="font-size:14px;font-weight:600;color:var(--accent)">¥${revenue.toLocaleString()}</div>
+            </div>
+            <div style="text-align:right;min-width:100px">
+              <div style="font-size:11px;color:var(--ink-soft)">支出</div>
+              <div style="font-size:14px;font-weight:600;color:var(--red)">¥${totalExp.toLocaleString()}</div>
+            </div>
+            <div style="text-align:right;min-width:100px">
+              <div style="font-size:11px;color:var(--ink-soft)">利益</div>
+              <div style="font-size:14px;font-weight:700;color:${profit>=0?'var(--green-dark)':'var(--red)'}">¥${profit.toLocaleString()}</div>
+            </div>
+            <button class="btn btn-sm" style="font-size:10px" onclick="openExpenseModal(${ev.id})">＋経費</button>
+          </div>
+          <div style="margin-top:4px;display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+            <span style="font-size:11px;color:var(--ink-soft)">スタッフ: ¥${staffCost.toLocaleString()}</span>
+            ${expDetail}
+            ${expenses.map(x => `<span style="font-size:10px;cursor:pointer;color:var(--ink-faint)" onclick="openExpenseModal(${ev.id},${x.id})">✏️</span><span style="font-size:10px;cursor:pointer;color:var(--red)" onclick="if(confirm('削除？')){deleteEventExpense(${x.id});renderPage()}">🗑</span>`).join('')}
+          </div>
+        </div>`;
+      }).join('');
+
+      const totalProfit = totalRev - totalCost;
+      const summaryBar = `<div style="padding:12px 16px;background:var(--surface-2);display:flex;align-items:center;justify-content:flex-end;gap:20px;flex-wrap:wrap;font-size:12px">
+        <div style="margin-right:auto;color:var(--ink-soft)">${events.length}件</div>
+        <div><span style="color:var(--ink-soft)">売上合計</span> <strong style="color:var(--accent)">¥${totalRev.toLocaleString()}</strong></div>
+        <div><span style="color:var(--ink-soft)">支出合計</span> <strong style="color:var(--red)">¥${totalCost.toLocaleString()}</strong></div>
+        <div style="border-left:1px solid var(--surface-3);padding-left:16px"><span style="color:var(--ink-soft)">利益合計</span> <strong style="color:${totalProfit>=0?'var(--green-dark)':'var(--red)'}">¥${totalProfit.toLocaleString()}</strong></div>
+      </div>`;
+
+      body = `<div class="card" style="overflow:hidden">${summaryBar}${rows}</div>`;
+    }
+  }
+
+  // ── 月別収支 ──
+  if (_plTab === 'month') {
+    const months = {};
+    events.forEach(ev => {
+      const m = (ev.date||'').slice(0,7);
+      if (!m) return;
+      if (!months[m]) months[m] = { revenue:0, staffCost:0, makerCost:0, outsourceCost:0, otherCost:0, events:0 };
+      months[m].revenue += billingAmounts[ev.id] || 0;
+      months[m].staffCost += calcEventStaffCost(ev);
+      months[m].events++;
+      const exps = allExpenses.filter(x => x.eventId === ev.id);
+      exps.forEach(x => {
+        if (x.type === 'maker') months[m].makerCost += x.amount||0;
+        else if (x.type === 'outsource') months[m].outsourceCost += x.amount||0;
+        else months[m].otherCost += x.amount||0;
+      });
+    });
+
+    const sortedMonths = Object.keys(months).sort().reverse();
+
+    if (!sortedMonths.length) {
+      body = '<div class="card"><div class="empty-state" style="padding:32px">データがありません</div></div>';
+    } else {
+      let grandRev = 0, grandExp = 0, grandFixed = 0;
+
+      const rows = sortedMonths.map(m => {
+        const d = months[m];
+        const varTotal = d.staffCost + d.makerCost + d.outsourceCost + d.otherCost;
+        // 固定費：その月に該当する固定費の合計
+        const mFixed = fixedCosts.filter(fc => (!fc.from || fc.from <= m) && (!fc.to || fc.to >= m))
+          .reduce((s,fc) => s + (fc.amount||0), 0);
+        const totalExp = varTotal + mFixed;
+        const profit = d.revenue - totalExp;
+        grandRev += d.revenue;
+        grandExp += totalExp;
+        grandFixed += mFixed;
+
+        const [yr, mo] = m.split('-');
+        const ml = `${yr}年${parseInt(mo)}月`;
+
+        return `<div style="padding:14px 16px;border-bottom:1px solid var(--surface-3)">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <div style="flex:1;min-width:140px">
+              <div style="font-size:15px;font-weight:600">${ml}</div>
+              <div style="font-size:11px;color:var(--ink-soft)">${d.events}件のイベント</div>
+            </div>
+            <div style="text-align:right;min-width:90px">
+              <div style="font-size:11px;color:var(--ink-soft)">売上</div>
+              <div style="font-size:15px;font-weight:600;color:var(--accent)">¥${d.revenue.toLocaleString()}</div>
+            </div>
+            <div style="text-align:right;min-width:90px">
+              <div style="font-size:11px;color:var(--ink-soft)">変動費</div>
+              <div style="font-size:14px;font-weight:500;color:var(--red)">¥${varTotal.toLocaleString()}</div>
+            </div>
+            <div style="text-align:right;min-width:90px">
+              <div style="font-size:11px;color:var(--ink-soft)">固定費</div>
+              <div style="font-size:14px;font-weight:500;color:var(--red)">¥${mFixed.toLocaleString()}</div>
+            </div>
+            <div style="text-align:right;min-width:100px">
+              <div style="font-size:11px;color:var(--ink-soft)">損益</div>
+              <div style="font-size:16px;font-weight:700;color:${profit>=0?'var(--green-dark)':'var(--red)'}">¥${profit.toLocaleString()}</div>
+            </div>
+          </div>
+          <div style="margin-top:6px;display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--ink-soft)">
+            <span>スタッフ: ¥${d.staffCost.toLocaleString()}</span>
+            ${d.makerCost ? `<span>作り手: ¥${d.makerCost.toLocaleString()}</span>` : ''}
+            ${d.outsourceCost ? `<span>外注: ¥${d.outsourceCost.toLocaleString()}</span>` : ''}
+            ${d.otherCost ? `<span>その他: ¥${d.otherCost.toLocaleString()}</span>` : ''}
+            ${mFixed ? `<span>固定費: ¥${mFixed.toLocaleString()}</span>` : ''}
+          </div>
+        </div>`;
+      }).join('');
+
+      const grandProfit = grandRev - grandExp;
+      const summaryBar = `<div style="padding:12px 16px;background:var(--surface-2);display:flex;align-items:center;justify-content:flex-end;gap:20px;flex-wrap:wrap;font-size:12px">
+        <div style="margin-right:auto;color:var(--ink-soft)">全${sortedMonths.length}ヶ月</div>
+        <div><span style="color:var(--ink-soft)">売上</span> <strong style="color:var(--accent)">¥${grandRev.toLocaleString()}</strong></div>
+        <div><span style="color:var(--ink-soft)">支出</span> <strong style="color:var(--red)">¥${grandExp.toLocaleString()}</strong></div>
+        <div><span style="color:var(--ink-soft)">固定費</span> <strong style="color:var(--red)">¥${grandFixed.toLocaleString()}</strong></div>
+        <div style="border-left:1px solid var(--surface-3);padding-left:16px"><span style="color:var(--ink-soft)">損益</span> <strong style="color:${grandProfit>=0?'var(--green-dark)':'var(--red)'}">¥${grandProfit.toLocaleString()}</strong></div>
+      </div>`;
+
+      body = `<div class="card" style="overflow:hidden">${summaryBar}${rows}</div>`;
+    }
+  }
+
+  // ── 固定費管理 ──
+  if (_plTab === 'fixed') {
+    right.innerHTML = '<button class="btn btn-primary" onclick="openFixedCostModal()">＋ 固定費を追加</button>';
+    if (!fixedCosts.length) {
+      body = '<div class="card"><div class="empty-state" style="padding:32px">固定費が登録されていません</div></div>';
+    } else {
+      const monthlyTotal = fixedCosts.filter(fc => !fc.to || fc.to >= new Date().toISOString().slice(0,7)).reduce((s,fc) => s+(fc.amount||0), 0);
+      const rows = fixedCosts.map(fc => {
+        const active = !fc.to || fc.to >= new Date().toISOString().slice(0,7);
+        return `<div style="display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--surface-3);${active?'':'opacity:0.5'}">
+          <div style="flex:1;min-width:0">
+            <div style="font-size:13px;font-weight:500">${esc(fc.name)}</div>
+            <div style="font-size:11px;color:var(--ink-soft)">${FC_LABELS[fc.category]||fc.category}${fc.memo ? '　'+esc(fc.memo) : ''}</div>
+            <div style="font-size:10px;color:var(--ink-faint)">${fc.from||'開始なし'} 〜 ${fc.to||'継続中'}</div>
+          </div>
+          <div style="font-size:15px;font-weight:600;white-space:nowrap">¥${(fc.amount||0).toLocaleString()}<span style="font-size:11px;color:var(--ink-soft)">/月</span></div>
+          <button class="btn btn-sm" style="font-size:10px" onclick="openFixedCostModal(${fc.id})">編集</button>
+          <button class="btn btn-sm btn-danger" style="font-size:10px" onclick="deleteFixedCost(${fc.id})">削除</button>
+        </div>`;
+      }).join('');
+
+      body = `<div class="card" style="overflow:hidden">
+        <div style="padding:12px 16px;background:var(--surface-2);display:flex;align-items:center;justify-content:flex-end;gap:16px;font-size:12px">
+          <div style="margin-right:auto;color:var(--ink-soft)">${fixedCosts.length}件</div>
+          <div><span style="color:var(--ink-soft)">現在の月額合計</span> <strong style="color:var(--red)">¥${monthlyTotal.toLocaleString()}</strong></div>
+        </div>
+        ${rows}
+      </div>`;
+    }
+  }
+
+  content.innerHTML = `<div class="tab-bar">${tabs.map(t => `<div class="tab ${_plTab===t.id?'active':''}" onclick="_plTab='${t.id}';renderPage()">${t.label}</div>`).join('')}</div>${body}`;
 }
 
 // =====================================================
