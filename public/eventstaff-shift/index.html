@@ -4630,11 +4630,29 @@ function renderPayment(content, right) {
               <th style="text-align:right">給与</th>
             </tr></thead>
             <tbody>${rows}${prepRows}</tbody>
-            <tfoot><tr style="background:var(--surface-2)">
-              <td colspan="4" style="font-size:12px;color:var(--ink-soft);padding:8px 12px">${evCount}件${prepCount ? ` + 準備${prepCount}件` : ''}</td>
-              <td colspan="2" style="text-align:right;font-size:11px;color:var(--ink-soft);padding:8px 12px">${tierLabel} → <strong onclick="event.stopPropagation();openTransportOverrideModal(${sel.id},'${month}',${calcedTransport},${mDist})" style="cursor:pointer;border-bottom:1px dashed ${isCustomTransport?'var(--accent)':'var(--ink-faint)'};color:${isCustomTransport?'var(--accent)':'inherit'}">交通費 ¥${mTransport.toLocaleString()}</strong>${isCustomTransport?`<span style="font-size:9px;color:var(--accent);margin-left:4px">手動</span>${customTransportEntry.highwayToll?`<div style="font-size:10px;color:var(--ink-mid);margin-top:2px">🛣 高速代: ¥${customTransportEntry.highwayToll.toLocaleString()}</div>`:''}${customTransportNote?`<div style="font-size:10px;color:var(--accent);margin-top:2px">${customTransportNote.replace(/</g,'&lt;')}</div>`:''}${customTransportEntry.transitDays?.length?`<div style="margin-top:4px;font-size:10px"><div style="color:var(--ink-soft)">🚃 公共交通機関: ¥${(customTransportEntry.transitTotal||0).toLocaleString()}${customTransportEntry.transitDiff>0?` <span style="color:var(--accent);font-weight:500">（差額 +¥${customTransportEntry.transitDiff.toLocaleString()}）</span>`:''}</div>${customTransportEntry.transitDays.map(d=>`<div style="margin-top:2px">${d.date} ¥${(d.amount||0).toLocaleString()}${(d.urls||[]).map(u=>`<a href="${u.url.replace(/"/g,'&quot;')}" target="_blank" onclick="event.stopPropagation()" style="color:var(--accent);margin-left:4px">📎${(u.label||'').replace(/</g,'&lt;')}</a>`).join('')}</div>`).join('')}</div>`:''}`:''} ${mExtra+mPrep ? `/ <span style="color:var(--purple)">その他 ¥${(mExtra+mPrep).toLocaleString()}</span>` : ''}</td>
-              <td style="text-align:right;font-weight:500;padding:8px 12px;color:var(--accent)">¥${(mPay+mTransport+mExtra+mPrep).toLocaleString()}</td>
-            </tr></tfoot>
+            <tfoot>
+              <tr style="background:var(--surface-2)">
+                <td colspan="6" style="text-align:right;font-size:12px;color:var(--ink-soft);padding:6px 12px">イベント給与小計</td>
+                <td style="text-align:right;font-weight:500;padding:6px 12px;font-size:12px">¥${mPay.toLocaleString()}</td>
+              </tr>
+              <tr style="background:var(--surface-2)">
+                <td colspan="6" style="text-align:right;font-size:11px;color:var(--ink-soft);padding:6px 12px">${tierLabel} → <strong onclick="event.stopPropagation();openTransportOverrideModal(${sel.id},'${month}',${calcedTransport},${mDist})" style="cursor:pointer;border-bottom:1px dashed ${isCustomTransport?'var(--accent)':'var(--ink-faint)'};color:${isCustomTransport?'var(--accent)':'inherit'}">交通費合計</strong>${isCustomTransport?`<span style="font-size:9px;color:var(--accent);margin-left:4px">手動</span>${customTransportEntry.highwayToll?`<div style="font-size:10px;color:var(--ink-mid);margin-top:2px">🛣 高速代: ¥${customTransportEntry.highwayToll.toLocaleString()}</div>`:''}${customTransportNote?`<div style="font-size:10px;color:var(--accent);margin-top:2px">${customTransportNote.replace(/</g,'&lt;')}</div>`:''}${customTransportEntry.transitDays?.length?`<div style="margin-top:4px;font-size:10px"><div style="color:var(--ink-soft)">🚃 公共交通機関: ¥${(customTransportEntry.transitTotal||0).toLocaleString()}${customTransportEntry.transitDiff>0?` <span style="color:var(--accent);font-weight:500">（差額 +¥${customTransportEntry.transitDiff.toLocaleString()}）</span>`:''}</div>${customTransportEntry.transitDays.map(d=>`<div style="margin-top:2px">${d.date} ¥${(d.amount||0).toLocaleString()}${(d.urls||[]).map(u=>`<a href="${u.url.replace(/"/g,'&quot;')}" target="_blank" onclick="event.stopPropagation()" style="color:var(--accent);margin-left:4px">📎${(u.label||'').replace(/</g,'&lt;')}</a>`).join('')}</div>`).join('')}</div>`:''}`:''}</td>
+                <td style="text-align:right;font-weight:500;padding:6px 12px;font-size:12px">¥${mTransport.toLocaleString()}</td>
+              </tr>
+              ${mPrep ? `<tr style="background:var(--surface-2)">
+                <td colspan="6" style="text-align:right;font-size:12px;color:var(--purple);padding:6px 12px">事前準備合計</td>
+                <td style="text-align:right;font-weight:500;padding:6px 12px;font-size:12px;color:var(--purple)">¥${mPrep.toLocaleString()}</td>
+              </tr>` : ''}
+              ${mExtra ? `<tr style="background:var(--surface-2)">
+                <td colspan="6" style="text-align:right;font-size:12px;color:var(--purple);padding:6px 12px">追加費用合計</td>
+                <td style="text-align:right;font-weight:500;padding:6px 12px;font-size:12px;color:var(--purple)">¥${mExtra.toLocaleString()}</td>
+              </tr>` : ''}
+              <tr style="background:var(--surface-2);border-top:2px solid var(--accent)">
+                <td colspan="4" style="font-size:12px;color:var(--ink-soft);padding:8px 12px">${evCount}件${prepCount ? ` + 準備${prepCount}件` : ''}</td>
+                <td colspan="2" style="text-align:right;font-size:12px;font-weight:600;padding:8px 12px;color:var(--ink)">合計</td>
+                <td style="text-align:right;font-weight:600;padding:8px 12px;font-size:14px;color:var(--accent)">¥${(mPay+mTransport+mExtra+mPrep).toLocaleString()}</td>
+              </tr>
+            </tfoot>
           </table>
           <div style="padding:6px 12px;background:var(--surface-2);border-top:1px solid var(--surface-3);display:flex;align-items:center;justify-content:flex-end;gap:6px">
             <button class="btn btn-sm" style="font-size:10px" onclick="event.stopPropagation();navigator.clipboard.writeText(buildStaffPaymentUrl(${sel.id},'${month}')).then(function(){showToast('${ml}の支払通知書URLをコピーしました')}).catch(function(){showToast('コピー失敗',false)})">📋 ${ml}支払通知書コピー</button>
@@ -5176,17 +5194,29 @@ function renderPL(content, right) {
     const ml = `${yr}年${parseInt(mo)}月`;
     const isOpen = _plOpenMonths.has(m);
 
+    // 事前準備データ（イベント日にマッチさせる）
+    const allPrepWork = load(SK.prepWork, []).filter(pw => (pw.date||'').startsWith(m));
+    const staffs = load(SK.staffs, []);
+    const eventDates = new Set(md.events.map(({ev}) => ev.date));
+    const matchedPrepIds = new Set();
+
     // イベント行（月が開いている場合のみ）
     let evRows = '';
     if (isOpen) {
       evRows = md.events.map(({ ev, revenue, staffCost, expCost, exps }) => {
         const v = venues.find(x => x.id === ev.venueId);
         const c = cats.find(x => x.id === ev.categoryId);
-        const evProfit = revenue - staffCost - expCost;
+
+        // このイベント日の事前準備を取得
+        const evPreps = allPrepWork.filter(pw => pw.date === ev.date);
+        evPreps.forEach(pw => matchedPrepIds.add(pw.id));
+        const evPrepCost = evPreps.reduce((s, pw) => s + calcPrepTotal(pw), 0);
+        const totalEvExp = staffCost + expCost + evPrepCost;
+        const evProfit = revenue - totalEvExp;
+
         const isEvOpen = _plOpenEvents.has(ev.id);
         const sponsor = billingAmounts[ev.id] || 0;
         const otherRevs = getEventRevenues(ev.id);
-        const otherRevTotal = otherRevs.reduce((s,r) => s+(r.unitPrice||0)*(r.quantity||0), 0);
 
         let detail = '';
         if (isEvOpen) {
@@ -5209,6 +5239,11 @@ function renderPL(content, right) {
           exps.forEach(x => {
             expRows += `<tr style="${trs}"><td style="${tdL}">${EXP_LABELS[x.type]||''}: ${esc(x.payee||'-')}${x.memo?' <span style="color:var(--ink-faint)">('+esc(x.memo)+')</span>':''}</td><td style="${tdR}">¥${(x.amount||0).toLocaleString()}</td><td style="${tdOp}"><span style="font-size:10px;cursor:pointer" onclick="event.stopPropagation();openExpenseModal(${ev.id},${x.id})">✏️</span><span style="font-size:10px;cursor:pointer" onclick="event.stopPropagation();if(confirm('削除？')){deleteEventExpense(${x.id});renderPage()}">🗑</span></td></tr>`;
           });
+          // 事前準備行
+          evPreps.forEach(pw => {
+            const ps = staffs.find(x => x.id === pw.staffId);
+            expRows += `<tr style="${trs}"><td style="${tdL}">準備: ${esc(ps?.name||'-')} ${esc(pw.description||'事前準備')}</td><td style="${tdR}">¥${calcPrepTotal(pw).toLocaleString()}</td><td style="${tdOp}"></td></tr>`;
+          });
 
           detail = `<div style="padding:8px 16px 12px 32px;background:var(--surface);border-bottom:1px solid var(--surface-3);font-size:12px" onclick="event.stopPropagation()">
             <div style="display:flex;gap:8px;margin-bottom:8px">
@@ -5221,10 +5256,10 @@ function renderPL(content, right) {
               <tr style="font-weight:600;font-size:12px;border-top:1px solid #e8d0ce"><td style="${tdL}color:#c0392b">売上合計</td><td style="${tdR}color:#c0392b">¥${revenue.toLocaleString()}</td><td style="${tdOp}"></td></tr>
               <tr><td colspan="3" style="padding:8px 0 2px;font-weight:700;color:#2980b9;font-size:11px;border-bottom:1px solid #ccdce8">経費</td></tr>
               ${expRows}
-              <tr style="font-weight:600;font-size:12px;border-top:1px solid #ccdce8"><td style="${tdL}color:#2980b9">経費合計</td><td style="${tdR}color:#2980b9">¥${(staffCost+expCost).toLocaleString()}</td><td style="${tdOp}"></td></tr>
+              <tr style="font-weight:600;font-size:12px;border-top:1px solid #ccdce8"><td style="${tdL}color:#2980b9">経費合計</td><td style="${tdR}color:#2980b9">¥${totalEvExp.toLocaleString()}</td><td style="${tdOp}"></td></tr>
               <tr style="font-weight:700;font-size:13px;border-top:2px solid var(--ink)"><td style="${tdL}padding-top:6px">利益</td><td style="${tdR}padding-top:6px;color:${evProfit>=0?'var(--green-dark)':'var(--red)'}">¥${evProfit.toLocaleString()}</td><td style="${tdOp}padding-top:6px;font-size:11px;color:${profitRate>=0?'var(--green-dark)':'var(--red)'}">${profitRate}%</td></tr>
             </table>
-            <div style="margin-top:6px;font-size:10px;color:var(--ink-faint)">※ 交通費・事前準備費は月合計に含む</div>
+            <div style="margin-top:6px;font-size:10px;color:var(--ink-faint)">※ 交通費は月合計に含む</div>
           </div>`;
         }
 
@@ -5241,7 +5276,7 @@ function renderPL(content, right) {
             </div>
             <div style="text-align:right;min-width:80px">
               <div style="font-size:10px;color:var(--ink-faint)">費用</div>
-              <div style="font-size:13px;font-weight:600;color:#2980b9">¥${(staffCost+expCost).toLocaleString()}</div>
+              <div style="font-size:13px;font-weight:600;color:#2980b9">¥${totalEvExp.toLocaleString()}</div>
             </div>
             <div style="text-align:right;min-width:80px">
               <div style="font-size:10px;color:var(--ink-faint)">利益</div>

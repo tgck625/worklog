@@ -93,32 +93,47 @@ function render() {
 
   // Build line items
   var rows = '';
-  var subtotalPay = 0;
+  var subtotalEvent = 0;
+  var subtotalPrep = 0;
   if (m) {
+    var prepItems = m.prep || [];
+    var usedPrepIdx = {};
     m.ev.forEach(function(e) {
       var desc = [e.v, e.ct].filter(Boolean).join(' / ');
-      subtotalPay += e.p;
+      subtotalEvent += e.p;
       rows += '<tr><td style="white-space:nowrap">' + e.dt + '</td>'
         + '<td>' + desc + '</td>'
         + '<td style="text-align:right;font-weight:500">\uffe5' + e.p.toLocaleString() + '</td></tr>';
       if (e.ex && e.ex.length) {
         e.ex.forEach(function(x) {
-          subtotalPay += x.am;
+          subtotalEvent += x.am;
           rows += '<tr><td></td><td style="font-size:12px;color:#666">\u2514 ' + x.lb + '</td>'
             + '<td style="text-align:right;font-weight:500">\uffe5' + x.am.toLocaleString() + '</td></tr>';
         });
       }
+      // 同じ日付の事前準備をイベントの下にネスト表示
+      prepItems.forEach(function(pw, idx) {
+        if (pw.dt === e.dt) {
+          usedPrepIdx[idx] = true;
+          subtotalEvent += pw.p;
+          rows += '<tr><td></td><td style="font-size:12px;color:#7c3aed">\u2514 ' + pw.desc + '</td>'
+            + '<td style="text-align:right;font-weight:500;color:#7c3aed">\uffe5' + pw.p.toLocaleString() + '</td></tr>';
+        }
+      });
     });
-    (m.prep || []).forEach(function(pw) {
-      subtotalPay += pw.p;
-      rows += '<tr><td style="white-space:nowrap">' + pw.dt + '</td>'
-        + '<td>' + pw.desc + '</td>'
-        + '<td style="text-align:right;font-weight:500">\uffe5' + pw.p.toLocaleString() + '</td></tr>';
+    // イベント日と一致しない事前準備は独立行として表示
+    prepItems.forEach(function(pw, idx) {
+      if (!usedPrepIdx[idx]) {
+        subtotalPrep += pw.p;
+        rows += '<tr><td style="white-space:nowrap">' + pw.dt + '</td>'
+          + '<td style="color:#7c3aed">' + pw.desc + '</td>'
+          + '<td style="text-align:right;font-weight:500;color:#7c3aed">\uffe5' + pw.p.toLocaleString() + '</td></tr>';
+      }
     });
   }
 
   var transport = m ? m.tr : 0;
-  var grandTotal = subtotalPay + transport;
+  var grandTotal = subtotalEvent + subtotalPrep + transport;
 
   var today = new Date();
   var todayStr = today.getFullYear() + '\u5e74' + (today.getMonth()+1) + '\u6708' + today.getDate() + '\u65e5';
@@ -146,8 +161,9 @@ function render() {
     + '<thead><tr><th>\u65e5\u4ed8</th><th>\u5185\u5bb9</th><th style="text-align:right">\u91d1\u984d</th></tr></thead>'
     + '<tbody>' + rows + '</tbody>'
     + '<tfoot>'
-    + '<tr class="subtotal-row"><td colspan="2" style="text-align:right">\u5c0f\u8a08</td><td style="text-align:right">\uffe5' + subtotalPay.toLocaleString() + '</td></tr>'
-    + '<tr class="subtotal-row"><td colspan="2" style="text-align:right">\u4ea4\u901a\u8cbb' + (function(){ var notes = []; if (m && m.hw) notes.push('\u203b\u9ad8\u901f\u4ee3\u542b\u3080'); if (m && m.trd > 0) notes.push('\u203b\u516c\u5171\u4ea4\u901a\u6a5f\u95a2\u3067\u306e\u8cbb\u7528\u5dee\u984d\u5206\u3092\u542b\u3080'); return notes.length ? '<div style="font-size:10px;color:#888;margin-top:2px">' + notes.join('<br>') + '</div>' : ''; })() + '</td><td style="text-align:right">\uffe5' + transport.toLocaleString() + '</td></tr>'
+    + '<tr class="subtotal-row"><td colspan="2" style="text-align:right">\u30a4\u30d9\u30f3\u30c8\u7d66\u4e0e\u5c0f\u8a08</td><td style="text-align:right">\uffe5' + subtotalEvent.toLocaleString() + '</td></tr>'
+    + '<tr class="subtotal-row"><td colspan="2" style="text-align:right">\u4ea4\u901a\u8cbb\u5408\u8a08' + (function(){ var notes = []; if (m && m.hw) notes.push('\u203b\u9ad8\u901f\u4ee3\u542b\u3080'); if (m && m.trd > 0) notes.push('\u203b\u516c\u5171\u4ea4\u901a\u6a5f\u95a2\u3067\u306e\u8cbb\u7528\u5dee\u984d\u5206\u3092\u542b\u3080'); return notes.length ? '<div style="font-size:10px;color:#888;margin-top:2px">' + notes.join('<br>') + '</div>' : ''; })() + '</td><td style="text-align:right">\uffe5' + transport.toLocaleString() + '</td></tr>'
+    + (subtotalPrep > 0 ? '<tr class="subtotal-row"><td colspan="2" style="text-align:right;color:#7c3aed">\u4e8b\u524d\u6e96\u5099\u5408\u8a08</td><td style="text-align:right;color:#7c3aed">\uffe5' + subtotalPrep.toLocaleString() + '</td></tr>' : '')
     + '<tr class="total-row"><td colspan="2" style="text-align:right">\u5408\u8a08</td><td style="text-align:right">\uffe5' + grandTotal.toLocaleString() + '</td></tr>'
     + '</tfoot>'
     + '</table>'
